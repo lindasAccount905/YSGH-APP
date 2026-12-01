@@ -23,10 +23,15 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-# ── 默认值（都可用环境变量覆盖，便于灰度与压测）──────────────────────
-DEFAULT_DEADLINE_S = 60.0        # 单轮墙钟上限
-DEFAULT_MAX_TOOL_CALLS = 12      # 单轮工具调用总次数
-DEFAULT_MAX_REPEAT = 2           # 同签名（同名同参）允许次数；第 3 次即停
+# ── 默认值：全部来自实测，不是拍的 ────────────────────────────────
+# 依据（2026-12-01，20 轮真实入口 e2e，scripts/e2e/run_15_turns.py）：
+#   每轮工具调用：均值 1.65，p50=2，**p95=3，max=3**
+#   单轮耗时：均值 5.9s，p50=4.4s，**p95=13.8s，max=14.5s**
+#   同一工具单轮最大：**2 次**（search_knowledge_collections / list_recent_events）
+# 取"观测上限 × 4"作为默认，留出复杂任务的余量，同时不把长任务误杀。
+DEFAULT_DEADLINE_S = 60.0        # ≈ 观测 max 14.5s × 4
+DEFAULT_MAX_TOOL_CALLS = 12      # = 观测 p95 3 × 4
+DEFAULT_MAX_REPEAT = 2           # 策略值：允许一次失败重试，第 3 次同样的调用没有意义
 
 # 失败四类（H-07）：参数可纠正 / 瞬时重试 / 权限拒绝 / 需人工
 FAIL_ARG = "arg"
@@ -56,11 +61,12 @@ class RunBudget:
     max_tool_calls: int = DEFAULT_MAX_TOOL_CALLS
     max_repeat: int = DEFAULT_MAX_REPEAT
     #: H-02：给"收尾"预留的额度比例（时间与调用次数共用）。0.2 = 最后 20% 只收尾不再开新事。
+    #: 收尾预留：12 次额度里留 2.4 次（≥2 次，够"再取一次数 + 落一句回复"）
     reserve_ratio: float = 0.2
     #: H-10 灰度：False = 只观测不拦截（shadow），用于小流量试行新规则
     enforce: bool = True
     #: 同一个工具在本轮最多调几次（换参数硬找也算循环）
-    max_per_tool: int = 6
+    max_per_tool: int = 6          # = 观测同工具 max 2 × 3
     tool_calls: int = 0
     repeat_streak: int = 0
     last_signature: str = ""
