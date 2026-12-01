@@ -67,6 +67,10 @@ class RunBudget:
     enforce: bool = True
     #: 同一个工具在本轮最多调几次（换参数硬找也算循环）
     max_per_tool: int = 6          # = 观测同工具 max 2 × 3
+    #: 破坏性工具单轮上限（删除/导出这类有后果的，业界共识是单独限死）
+    max_destructive: int = 3
+    #: 结果哈希 → 出现次数。换参数却拿到同样结果 = 近似循环
+    result_hashes: dict[str, int] = field(default_factory=dict)
     tool_calls: int = 0
     repeat_streak: int = 0
     last_signature: str = ""
@@ -110,6 +114,13 @@ class RunBudget:
                 )
                 if self.enforce:
                     return self.stop_reason
+        if tool in self.DESTRUCTIVE and self.tool_dist.get(tool, 0) >= self.max_destructive:
+            self.stop_reason = (
+                f"{tool} 这类有后果的操作一轮最多 {self.max_destructive} 次，已经用完了。"
+                f"先把结果告诉他。"
+            )
+            if self.enforce:
+                return self.stop_reason
         if self.tool_dist.get(tool, 0) >= self.max_per_tool:
             self.stop_reason = (
                 f"{tool} 这一轮已经调了 {self.tool_dist.get(tool, 0)} 次。"
@@ -140,6 +151,27 @@ class RunBudget:
             )
             if self.enforce:      # 影子模式同样不拦（与其它分支一致）
                 return self.stop_reason
+        return ""
+
+    #: 有后果的工具：单独限次（业界：发邮件/下单/删文件 每次任务 ≤3）
+    DESTRUCTIVE = ("delete_memory", "delete_knowledge_collection",
+                   "export_knowledge_collections", "save_memory",
+                   "save_knowledge_collection", "record_person")
+
+    def record_result(self, tool: str, text: str) -> str:
+        """执行之后记结果指纹；返回非空 = 结果重复到该停了（近似循环）。"""
+        import hashlib
+
+        h = hashlib.sha1(f"{tool}|{text[:500]}".encode("utf-8", "ignore")).hexdigest()[:12]
+        with self._lock:  # type: ignore[attr-defined]
+            self.result_hashes[h] = self.result_hashes.get(h, 0) + 1
+            n = self.result_hashes[h]
+        if n >= 3:
+            self.stop_reason = (
+                f"{tool} 换了参数但拿到的结果一样（已经 {n} 次），再调也是这个。"
+                f"用已有信息回答，或者告诉他没找到。"
+            )
+            return self.stop_reason if self.enforce else ""
         return ""
 
     def record(self, tool: str) -> None:

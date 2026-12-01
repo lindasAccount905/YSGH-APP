@@ -149,7 +149,24 @@ def handle_tool_errors(request, handler):
 
     started = time.perf_counter()
     try:
-        result = handler(request)
+        # H-07 对齐业界：读类工具遇瞬时错误**自动退避重试**；写类绝不重试；
+        # 连续失败打开熔断。原来是直接抛给模型，等于让最不会等的那一方来决定要不要等。
+        from agents.artifacts import READ_TOOLS
+        from agents.resilience import CircuitOpen, call as retry_call
+
+        try:
+            result, _attempts, _err = retry_call(
+                tool_name, handler, request, retryable=tool_name in READ_TOOLS
+            )
+        except CircuitOpen as ce:
+            from yishu.observability import log_event as _le
+
+            _le("tool_circuit_blocked", level=logging.WARNING, tool=tool_name)
+            return ToolMessage(
+                content=f"{tool_name} 刚才连续失败，已暂停调用。先把能说的说完；"
+                        f"要再试就等一会儿，别一直撞它。",
+                tool_call_id=request.tool_call["id"],
+            )
     except Exception as e:  # noqa: BLE001 —— 兜底转消息，故意的宽 catch
         from yishu.observability import log_event
 
@@ -187,6 +204,9 @@ def handle_tool_errors(request, handler):
     is_error = "Error invoking tool" in result_text or "操作遇到问题" in result_text
     if b is not None:
         b.record(tool_name)
+        _loop = b.record_result(tool_name, result_text)
+        if _loop:
+            log_event("tool_near_loop", level=logging.WARNING, tool=tool_name)
 
     # ── H-08：读类工具的大结果落库，上下文只留摘要 ───────────────
     # 只压"可以重跑"的读类工具：标记里让模型用同样参数再调一次即可回捞。
