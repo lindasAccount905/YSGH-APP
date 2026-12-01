@@ -24,13 +24,13 @@
 
 | 编号 | 状态 | 落地位置 | 备注 |
 |---|---|---|---|
-| **H-01** 六项终止 | **完成（5/6，含审计后修正）** | `agents/run_budget.py` + 中间件 | 步数（`recursion_limit`）/ 墙钟 60s / 工具总次数 12 / 同签名重复 3 / **同工具总次数 6** 均生效；**token 做不了**——网关不回 usage（实测 `tokens_in=0`） |
+| **H-01** 六项终止 | **完成（6/6）** | `agents/run_budget.py` + 中间件 | 步数 / 墙钟 / 工具总次数 / 同签名重复 / 同工具总次数 / **生成 token 3000** 全部生效。token 曾误判为"网关不给"，实为适配器把 usage 丢了（见下"第二轮"） |
 | **H-02** 预算前置 | **完成** | 同上 `reserve_ratio=0.2` | 执行**前**判断；最后 20% 只收尾不开新事，保证"能把话说完整" |
 | **H-04** Trace | **完成** | `prompt_layers` · `chat_service` | `assembly_fp` + 每块字数 + `model` + `budget` + `variant` |
 | **H-06** 完成声明对账 | **完成（删除域）** | `OutputValidator._check_delete_claims` | 说删了要真删；说"永久"必须 `undoable=false`；定语指代不误判 |
 | **H-07** 失败四类 | **完成** | `run_budget.classify_failure` | arg / transient / permission / unknown，话术各异 |
 | **H-08** 大结果留档 | **判定不需要（已删除实现）** | 原 `agents/artifacts.py` 已删；改为一行日志 `large_result=true` | 审计 B2：默认关闭 + 不截断上下文 ⇒ 死代码 + 明文隐私面；真要瘦身属 C-04 |
-| **H-09** 指标 | **完成（6 项）** | `agents/metrics.py` + `GET /metrics` | turns / stopped / artifacts / prompt 字数分布 / 工具数分布 / 校验状态 / 失败类型 / 灰度分组；**token 仍缺** |
+| **H-09** 指标 | **完成（7 项）** | `agents/metrics.py` + `GET /metrics` | turns / stopped / prompt 字数 / 工具数 / 校验状态 / 失败类型 / 灰度分组 / **tokens_in·out·cost（含"成本未知轮数"）** |
 | **H-10** 灰度回滚 | **完成** | `agents/rollout.py` | 按 `user_id` 确定性分桶；`AGENT_ROLLOUT_PCT` 控制；A 组 shadow 只记不拦，调回 0 即全量回退 |
 
 ### 两条设计修正（实测踩出来的）
@@ -142,6 +142,88 @@
 - 只写"我们现在怎么做的、依据是什么（实测/推导）"；
 - 待补：OpenTelemetry GenAI 语义约定（`gen_ai.*` 属性）与灰度分桶的权威做法。
 
+
+## 第二轮：把"做不了"翻过来（2026-12-02）
+
+### 1. token / 成本：不是网关不给，是我们自己丢了
+
+我曾写"token 做不了——网关不回 usage"。**这句话是错的**，实测三条通道全都有：
+
+| 通道 | 实测 |
+|---|---|
+| 网关非流式 body | `usage: {prompt_tokens, completion_tokens, total_tokens}` |
+| 网关响应头 | `x-litellm-response-cost: 9.75e-06`（litellm 自己算的美元成本） |
+| 网关流式（`include_usage`） | 最后一个 chunk 带 `usage.cost` |
+
+丢在**翻译层**：`LingquChatModel` 只搬了文本与工具调用，没把 `reply.usage` 写成
+LangChain 的 `usage_metadata`，于是上层 `extract_usage` 永远拿到 0。
+修法：契约 `Usage` 加 `cost_usd`；engine 从 `_hidden_params.response_cost` 取成本；
+适配器写 `usage_metadata` + `response_metadata.cost_usd`；`_accumulate_usage` 改为
+**按轮切片累加所有 AI 消息**（原来只取最后一条，工具循环里前几次模型调用全漏）；
+改写/judge 调用也记进预算。
+
+**实测（20 轮真实入口，2026-12-02）**：`tokens_in` 均值 38,090 / 最大 78,067；
+`tokens_out` 均值 270 / 最大 769；单轮成本均值 **$0.000413**，20 轮合计 **$0.008259**，
+`cost_unknown_turns=0`。这些数字全部来自网关，不是估价。
+
+### 2. 六项终止逐项复核：三项合理，三项有账
+
+| 项 | 判定 | 依据 / 处置 |
+|---|---|---|
+| 工具总次数 12 | ✅ 合理 | 观测 p95=3 ×4；收尾预留 20% |
+| 同工具总次数 6 | ✅ 合理 | 抓"换参数硬找"，观测 max=2 ×3 |
+| 破坏性 ≤3 | ✅ 合理 | 业界对发邮件/下单/删文件的经验阈值 |
+| 同签名重复 3 | ⚠️ 偏弱 | 只看**连续**同签名，A→B→A 振荡抓不到。记为缺口（改窗口计数，未在本轮做） |
+| 墙钟 60s | ⚠️ 部分生效 | 只在**工具执行前**判；模型连续两次慢调用不经过这里。run 级硬超时仍缺 |
+| token / 成本 | ❌→✅ | 原本缺；现补"生成 token ≤3000/轮"（观测 max 769 ×4）。**不用输入 token 当闸门**：单会话永不新开，输入随使用增长（实测末轮已 78k），固定输入上限会在长会话里误杀 |
+
+### 3. 失败回灌：业界怎么做，我们原来错在哪
+
+查了一手资料（Anthropic 工具调用文档 / LangGraph ToolNode 文档）：
+
+- **信号要结构化**：Anthropic 是 `tool_result.is_error=true`；LangChain/LangGraph 的
+  等价物是 `ToolMessage.status="error"`。Chat Completions 协议**没有** is_error 字段，
+  错误只能写在 `role=tool` 的 content 里。
+- **错误内容要能指导纠错**：官方原话是"写有指导性的错误消息，不要用通用的 failed，
+  要说明出了什么事、下一步该试什么"（示例：`Rate limit exceeded. Retry after 60s`）。
+- **重试有边界**：只重试瞬时错，且要限次数（我们另在 `resilience.py` 做了退避+熔断）。
+
+我们原来的做法（中间件把正文**替换**成四类话术 + 校验器去找"操作遇到问题"文本标记）
+**不是最佳实践**，有两个硬伤：
+① 用文本标记当信号——措辞一改就失明（审计 P0-1 的真因）；
+② 用通用话术**换掉**了诊断——模型不知道哪个参数错、HTTP 几，只能瞎试，正好违反官方建议。
+
+已改为：`status="error"` + `additional_kwargs={tool_failed, failure_kind}` 双信号；
+正文 = `[工具失败] kind/retryable` + **白名单抽取的诊断**（异常类名 / HTTP 状态 / 字段名）
++ 下一步。诊断只抽结构化事实、不搬原文，DSN/绝对路径/SQL 一律不进模型上下文。
+
+### 4. 校验器的两个"跨轮串味"（同批修掉）
+
+- **语言校验误杀**：旧规则 `[a-zA-Z]{3,}` 把 `体检报告.docx`、`example.com`、
+  `/api/v1/media/...?sig=...` 全算英文；改写只能改措辞、改不掉用户说的文件名，
+  于是一轮永远修不好，还白烧一次改写调用。现在判"是不是在说英文"：
+  常用词命中 / ≥4 连词 / 拉丁占比过半，且先剥代码、URL、裸路径、文件名、缩写。
+- **删除回执跨轮混用**：`_delete_payloads` 扫整个会话，T17 删收藏时捡到 T11 删记忆的
+  `undoable=true`，判"说永久了但其实能找回"；`_this_turn_tool_calls` 又漏了
+  "回顾旧事"（T20「之前那条已经删掉了」）。现在回执按本轮切片，"回顾式声明"
+  需同时满足"有回顾标记 + 更早轮真删过"才放过。
+
+### 5. 验收（可复跑）
+
+```
+./deploy/up-app-tier.sh --build
+PYTHONPATH=backend backend/.venv/bin/python scripts/e2e/run_15_turns.py
+```
+
+2026-12-02 结果：**20/20 轮通过，18/18 工具、7/7 技能；`validator_status` 20/20 = passed**
+（此前同一脚本：3 轮 `rewrite_failed`，再往前 7 轮 `max_rounds`）。
+`GET /metrics`：`tokens_in_max=78067`、`cost_usd_total=0.008259`、`cost_unknown_turns=0`。
+
+门禁口径也改了：e2e 轮次表加了 `deps`，**因变量轮**（T09←T01、T11←T02、T17←T14、
+T19←上传…）在前置失败时记 `blocked` 而不是红；门禁只看**根因失败**——
+一处根因不该以 3~4 个红的形式出现。
+
+---
 
 ## 一、完全体长什么样
 

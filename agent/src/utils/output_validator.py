@@ -72,6 +72,31 @@ _REWRITE_SYSTEM = (
 )
 
 
+def _record_call_usage(message: object) -> None:
+    """把一次"校验侧"模型调用（改写 / judge）的用量记进本轮预算。
+
+    这些调用同样花钱、同样吃 token；不记的话成本指标会系统性偏低。
+    """
+    try:
+        from agents.run_budget import current
+        from yishu.observability import extract_usage
+
+        budget = current()
+        if budget is None:
+            return
+        usage = extract_usage(message)
+        meta = getattr(message, "response_metadata", None) or {}
+        cost = meta.get("cost_usd") if isinstance(meta, dict) else None
+        budget.record_usage(
+            usage.get("tokens_in", 0),
+            usage.get("tokens_out", 0),
+            usage.get("tokens_total", 0),
+            float(cost) if isinstance(cost, (int, float)) else None,
+        )
+    except Exception:  # noqa: BLE001 —— 记账失败不能影响改写
+        pass
+
+
 def _invoke_with_budget(messages: list, budget_s: float) -> str | None:
     """在独立预算内跑一次模型调用；超时/失败返回 None（调用方降级）。
 
@@ -84,6 +109,7 @@ def _invoke_with_budget(messages: list, budget_s: float) -> str | None:
         from lingqu_chat_model import build_model
 
         out = build_model(purpose="chat").invoke(messages)
+        _record_call_usage(out)
         text = getattr(out, "content", "") or ""
         if isinstance(text, list):
             text = "".join(
@@ -211,9 +237,48 @@ SQL_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# 语言限制：检测连续英文单词（3个及以上英文字母组成的序列）
-ENGLISH_WORD_PATTERN = re.compile(r"[a-zA-Z]{3,}")
-# 允许的英文白名单（工具枚举值、常见缩写等）
+# 语言限制：原来的 `[a-zA-Z]{3,}` 把**任何** 3 个以上字母的片段都算英文，
+# 于是 `体检报告.docx` 里的 docx、`example.com` 里的 example、人名 "DeepSeek"
+# 全被判违规；而重写只能改写措辞，改不掉用户自己说的文件名 —— 实测 20 轮里
+# 7 轮卡在这一条，最后全部落到 `validator_exhausted max_rounds`（2026-12-01 日志）。
+#
+# 现在的判定分三档，口径是"这句回复是不是**在说英文**"，不是"有没有字母"：
+#   ① 出现常用英文词（hello / sorry / that / you …）——这是真的夹英文；
+#   ② 连续 ≥4 个拉丁词 —— 成句了；
+#   ③ 拉丁字母占比过半且总数 ≥40 —— 整段英文。
+# 同时先剔掉代码、URL、邮箱、文件名、标识符、缩写：那些不是"语言选择"。
+ENGLISH_WORD_PATTERN = re.compile(r"[A-Za-z][A-Za-z'’\-]*")
+_CODE_SPAN_PATTERN = re.compile(r"```.*?```|`[^`]*`", re.DOTALL)
+_INLINE_URL_PATTERN = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+_EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
+# 只有路径的下载/媒体链接（没有 http 前缀也算）：`/api/v1/media/files/...?exp=..&sig=..`
+# 这类串里的 api/media/exp/sig/attachment 全是机器字段，不是英语。
+_MACHINE_PATH_PATTERN = re.compile(r"(?:/[\w.%~+-]+){2,}(?:\?[^\s）)】]*)?")
+_FILE_NAME_PATTERN = re.compile(
+    r"[\w\u4e00-\u9fff-]+\.(?:docx?|pdf|txt|xlsx?|csv|md|json|png|jpe?g|zip|wav|mp3|pptx?|html?)\b",
+    re.IGNORECASE,
+)
+#: 短引号内的内容算"引用对方的话"，不判语言（整段英文回复不会带引号）。
+_SHORT_QUOTE_PATTERN = re.compile(r"[「“\"'][^」”\"']{1,40}[」”\"']")
+_RUN_WORD_PATTERN = re.compile(r"[A-Za-z][A-Za-z'’\-]*")
+# 常用英文词（非专有名词）。命中即判"夹英文"——这一档专门抓 "hello 我记下了"。
+ENGLISH_COMMON_WORDS = frozenset(
+    """
+    a an the this that these those i i'm i've you you're your yours he she it we they
+    me my mine our us them their is are was were be been being am do does did done have has had
+    will would can could should may might must shall not no yes ok okay
+    and or but if then so because as of at by for from in into on onto to with without about
+    what which who whom whose when where why how there here
+    hello hi hey thanks thank please sorry dear friend love feel feeling felt
+    good bad great nice fine sad happy hard tired lonely lost worried afraid scared
+    know think want need like look see say said tell told take give get got make made
+    today tomorrow yesterday night morning day time now later soon again still just
+    very really much many more most some any all both each every
+    it's don't can't won't isn't aren't didn't doesn't couldn't wouldn't shouldn't
+    i'll i'd we're we've they're she's he's that's there's let's
+    """.split()
+)
+#: 允许的英文白名单（工具枚举值、常见缩写等）
 ENGLISH_WHITELIST = {
     "text",
     "image",
@@ -225,13 +290,19 @@ ENGLISH_WHITELIST = {
     "url",
     "pdf",
     "doc",
+    "docx",
     "csv",
+    "xlsx",
     "http",
     "https",
     "www",
     "com",
     "org",
     "net",
+    "json",
+    "html",
+    "markdown",
+    "ai",
 }
 
 
@@ -275,6 +346,21 @@ class OutputValidator:
         r"(?:删掉|删除|删)了(?!\s*(?:的|那|这))"
     )
 
+    def _this_turn_messages(self, messages: list[AnyMessage]) -> list[AnyMessage]:
+        """本轮的消息切片（最后一条真正的用户消息之后；校验反馈消息不算）。
+
+        2026-12-02 修：删除回执的收集原来扫的是**整个会话**，于是 T17 删收藏时
+        把 T11 删记忆的 `undoable=true` 回执也捡进来，判"说永久但其实能找回"——
+        明明收藏是硬删。回执的语义（undoable）是**逐条**的，不能跨轮混用。
+        """
+        for idx in range(len(messages) - 1, -1, -1):
+            m = messages[idx]
+            if getattr(m, "type", "") == "human":
+                if "[校验反馈]" in str(getattr(m, "content", "")):
+                    continue
+                return list(messages[idx:])
+        return list(messages)
+
     def _this_turn_tool_calls(self, messages: list[AnyMessage]) -> list[str]:
         """本轮调用过的工具名。
 
@@ -284,21 +370,17 @@ class OutputValidator:
         现在从末尾往前扫，遇到**真正的本轮用户消息**才停；反馈消息跳过。
         """
         names: list[str] = []
-        for m in reversed(messages):
-            if getattr(m, "type", "") == "human":
-                if "[校验反馈]" in str(getattr(m, "content", "")):
-                    continue
-                break
+        for m in self._this_turn_messages(messages):
             for call in (getattr(m, "tool_calls", None) or []):
                 name = call.get("name") if isinstance(call, dict) else getattr(call, "name", "")
                 if name:
                     names.append(str(name))
-        return list(reversed(names))
+        return names
 
     def _delete_payloads(self, messages: list[AnyMessage]) -> list[dict]:
-        """本轮删除类工具的返回体（ToolMessage.content 就是 JSON 原文）。"""
+        """**本轮**删除类工具的返回体（ToolMessage.content 就是 JSON 原文）。"""
         out: list[dict] = []
-        for m in messages:
+        for m in self._this_turn_messages(messages):
             if getattr(m, "type", "") != "tool":
                 continue
             if str(getattr(m, "name", "")) not in self._DELETE_TOOLS:
@@ -310,6 +392,32 @@ class OutputValidator:
             if isinstance(data, dict) and "undoable" in data:
                 out.append(data)
         return out
+
+    def _is_recap(self, match: "re.Match[str]", messages: list[AnyMessage]) -> bool:
+        """这句"删掉了"是在**回顾旧事**，不是本轮的新声明。
+
+        判据要同时成立（缺一不可，避免给真的假声明开口子）：
+          ① 同一句里有回顾标记（之前 / 上次 / 刚才 / 当时 …）；
+          ② 更早的轮次里**真的调用过**删除工具。
+        事故：T20「一共多少条收藏」的回复里写"之前唯一的一条…那条已经按你说的删掉了"，
+        T17 早删过了，但本轮没删 ⇒ 被判"说删了却没删"，随后改写把一句对的回顾改坏。
+        """
+        if not messages:
+            return False
+        whole = str(getattr(match, "string", "") or "")
+        # 回顾标记按**整段**找，不按单句：实际回复常是
+        # 「之前唯一的一条是《睡眠与情绪》……；那条已经按你说的删掉了」——
+        # 标记在上一句，声明在下一句。只看同一句会漏（T20 就这么漏的）。
+        if not any(m in whole for m in ("之前", "上次", "刚才", "当时", "以前", "早先", "那天", "那次")):
+            return False
+        turn = self._this_turn_messages(messages)
+        earlier = messages[: len(messages) - len(turn)] if turn else messages
+        for m in earlier:
+            for call in (getattr(m, "tool_calls", None) or []):
+                name = call.get("name") if isinstance(call, dict) else getattr(call, "name", "")
+                if str(name) in self._DELETE_TOOLS:
+                    return True
+        return False
 
     def _check_delete_claims(self, ai_reply: str, messages: list[AnyMessage] | None) -> str:
         """说了"删掉了"，就要真删了；说"永久"，就得真的不可找回。
@@ -327,7 +435,8 @@ class OutputValidator:
         # 会被后者命中（"掉"不在定语集合里）⇒ 把**引用旧事**判成本轮声明。
         # 现在用一条锚定正则 + 负向先行断言，且只在"没调删除工具"时才判。
         if not any(t in self._DELETE_TOOLS for t in self._this_turn_tool_calls(messages)):
-            if self._DELETE_CLAIM.search(reply):
+            match = self._DELETE_CLAIM.search(reply)
+            if match and not self._is_recap(match, messages):
                 return "回复说“删掉了”，但这一轮没有调用删除工具：先真删，再说话"
 
         payloads = self._delete_payloads(messages)
@@ -350,7 +459,7 @@ class OutputValidator:
     #: 完成类措辞（与删除域互补：那管"删"，这管"存/改/关联"）
     _COMPLETION_WORDS = ("存好了", "记下了", "改好了", "改过来了", "关联好了", "导出好了", "已经存", "已存")
     #: 工具失败的两种形态：中间件兜底话术 / LangChain 包装
-    _FAILURE_MARKS = ("操作遇到问题", "Error invoking tool")
+    _FAILURE_MARKS = ("[工具失败]", "操作遇到问题", "Error invoking tool")
 
     def _check_failure_claim(self, ai_reply: str, messages: list[AnyMessage] | None) -> str:
         """工具这一轮失败了，回复却报"完成" —— 这是最伤信任的一种失真。
@@ -360,7 +469,11 @@ class OutputValidator:
         if not messages:
             return ""
         reply = ai_reply or ""
-        if not any(w in reply for w in self._COMPLETION_WORDS):
+        # 2026-12-02：原来只认"存/记/改/关联/导出"这几类完成态，漏了**删除**。
+        # 于是"删掉了"配一次失败的 delete_memory 两个检查都不管：
+        # 第 8 项只看"有没有调删除工具"（调了，失败不算），第 9 项看词表（没有"删"）。
+        # 这正是最伤信任的一种。删除声明与完成词表一样，属于"宣称事情办成了"。
+        if not any(w in reply for w in self._COMPLETION_WORDS) and not self._DELETE_CLAIM.search(reply):
             return ""
         # 只看本轮（末尾往前，遇到真正的用户消息即停；反馈消息跳过）
         for m in reversed(messages):
@@ -372,7 +485,8 @@ class OutputValidator:
             # 而话术里不含文本标记 ⇒ 只看正文的话这条规则永不触发（审计 A5）。
             # 改为优先读 additional_kwargs 上的结构化标记，文本标记仅兼容旧数据。
             if getattr(m, "type", "") == "tool" and (
-                bool((getattr(m, "additional_kwargs", None) or {}).get("tool_failed"))
+                getattr(m, "status", "") == "error"
+                or bool((getattr(m, "additional_kwargs", None) or {}).get("tool_failed"))
                 or any(k in str(getattr(m, "content", "")) for k in self._FAILURE_MARKS)
             ):
                 name = str(getattr(m, "name", "") or "工具")
@@ -566,16 +680,59 @@ class OutputValidator:
         return ""
 
     def _check_language(self, text: str) -> str:
-        """检查回复中是否使用了英文（违反中文限制）"""
-        # 移除 URL 中的英文（避免误报）
-        text_without_urls = re.sub(r"https?://\S+", "", text)
-        # 移除白名单中的英文单词
-        words = ENGLISH_WORD_PATTERN.findall(text_without_urls.lower())
-        non_whitelisted = [w for w in words if w not in ENGLISH_WHITELIST]
-        if non_whitelisted:
-            # 给模型的重写指令用正向表述：说"要什么"，不说"禁止什么"。
-            # 原来写"禁止使用英文"，等于把"英文"这个词又强调一遍。
-            return "这段回复里夹了英文，请用中文重写一遍；人名、产品名这类专有名词照原样保留。"
+        """检查回复是不是**在用英文说**（不是"有没有字母"）。
+
+        三档判定（任一命中即违规）：
+          ① 出现常用英文词（hello / sorry / that / you …）；
+          ② 连续 ≥4 个拉丁词（成句）；
+          ③ 拉丁字母 ≥40 且占全部字母的一半以上（整段英文）。
+        判定前剔除代码、URL、邮箱、文件名、标识符、全大写缩写与短引文。
+
+        为什么改成这样：旧规则 `[a-zA-Z]{3,}` 把 `体检报告.docx`、`example.com`、
+        人名品牌全判成英文。重写只能改措辞，改不掉"用户自己说的文件名"，
+        于是那一轮永远修不好，白烧一次改写调用，还把状态记成 max_rounds。
+        """
+        issue = "这段回复里夹了英文，请用中文重写一遍；人名、产品名这类专有名词照原样保留。"
+        cleaned = _CODE_SPAN_PATTERN.sub(" ", text or "")
+        # 顺序有意义：先剥整条链接（含 query），再剥裸文件名。
+        # 反过来会把 `.../def.txt?exp=..` 的文件名先删掉，留下 `?exp=..&sig=..`
+        # 一堆机器字段被当成英文（T19 就是这么误杀的）。
+        cleaned = _INLINE_URL_PATTERN.sub(" ", cleaned)
+        cleaned = _MACHINE_PATH_PATTERN.sub(" ", cleaned)
+        cleaned = _EMAIL_PATTERN.sub(" ", cleaned)
+        cleaned = _FILE_NAME_PATTERN.sub(" ", cleaned)
+        cleaned = _SHORT_QUOTE_PATTERN.sub(" ", cleaned)
+
+        run: list[str] = []
+        for match in _RUN_WORD_PATTERN.finditer(cleaned):
+            word = match.group(0)
+            start = match.start()
+            prev_char = cleaned[start - 1] if start else ""
+            # 文件名后缀 / 标识符 / 路径片段：紧跟在 . / @ / - / _ 后面，不算语言
+            # 注意 `prev_char and ...`：空串是任何字符串的子串，少了它句首的词会被全部跳过
+            if prev_char and prev_char in ".@-_/\\":
+                run = []
+                continue
+            token = word.strip("'’-").lower()
+            if len(token) < 2 or token in ENGLISH_WHITELIST:
+                run = []
+                continue
+            # 全大写缩写（PDF / API / JSON）与含数字的版本号（V4 / CX380）不是语言选择
+            if word.isupper() and len(word) <= 6:
+                run = []
+                continue
+            if any(ch.isdigit() for ch in word):
+                run = []
+                continue
+            if token in ENGLISH_COMMON_WORDS:
+                return issue
+            run.append(token)
+            if len(run) >= 4:
+                return issue
+        latin = len(re.findall(r"[A-Za-z]", cleaned))
+        cjk = len(re.findall(r"[\u4e00-\u9fff]", cleaned))
+        if latin >= 40 and latin > (latin + cjk):
+            return issue
         return ""
 
 
@@ -819,7 +976,6 @@ def run_agent_with_validation(
                 return _finish({"messages": messages}, "recursion_salvaged")
             raise
         llm_calls += 1
-        _accumulate_usage(usage_total, result)
         round_messages = result.get("messages", [])
         # ⚠️ 只统计**本轮新增**的消息：`result["messages"]` 是累积的
         # （checkpointer 会把历史一起带回）。2026-10-04 连踩两次：
@@ -828,6 +984,8 @@ def run_agent_with_validation(
         #      把 checkpointer 里的历史全算进来（报 24 次，大部分是历史）。
         # 正确切分点 = **本轮最后一条 human 消息**之后的所有消息。
         new_messages = _messages_since_last_human(round_messages)
+        # token 必须按同一把尺子切：只算本轮新增的 AI 消息（见 _accumulate_usage）
+        _accumulate_usage(usage_total, new_messages)
         round_tool_calls = _count_tool_messages(new_messages)
         tool_calls += round_tool_calls
         for tool_name, n in tool_call_distribution(new_messages).items():
@@ -918,7 +1076,10 @@ def run_agent_with_validation(
             elif budget_left <= _MIN_RETRY_BUDGET_S:
                 exhausted_reason = "budget_exhausted"
             else:
-                exhausted_reason = "max_rounds"
+                # 2026-12-02 之前这里无条件写 max_rounds，于是"改写一次仍不合格"
+                # 也被记成轮数用尽——排查时被这个标签带偏（实际根因是语言校验
+                # 把文件名/URL 误杀）。标签要指向**真实发生的动作**。
+                exhausted_reason = f"rewrite_failed:{reason}"
             break
 
     # 达到上限/预算/不可重试，返回最后一次结果
@@ -1024,15 +1185,48 @@ def tool_call_distribution(messages: list) -> dict[str, int]:
     return dist
 
 
-def _accumulate_usage(total: dict, result: dict) -> None:
-    """把本轮 token 用量累加进总量（只累加数量）。"""
+def _accumulate_usage(total: dict, result: dict | list) -> None:
+    """把**本轮新增**的 token 用量累加进总量，并同步记进单轮预算。
+
+    2026-12-02 修两个错：
+      ① 原来只取**最后一条** AI 消息：一轮工具循环里有 2~4 次模型调用，
+         只有最后一次被记进 token ⇒ 成本被低估（H-09 的成本指标直接失真）；
+      ② 从来没人把 usage 交给 `RunBudget` ⇒ H-01 的第四类上限（成本/token）
+         写了也没有数据可用。
+    """
     from yishu.observability import extract_usage
 
-    for m in (result.get("messages") or [])[::-1]:
-        if getattr(m, "type", "") == "ai":
-            for k, v in extract_usage(m).items():
-                total[k] = total.get(k, 0) + v
-            return
+    messages = result.get("messages") if isinstance(result, dict) else result
+    delta: dict[str, int] = {}
+    cost = 0.0
+    cost_known = False
+    for m in messages or []:
+        if getattr(m, "type", "") != "ai":
+            continue
+        for k, v in extract_usage(m).items():
+            delta[k] = delta.get(k, 0) + int(v or 0)
+        meta = getattr(m, "response_metadata", None) or {}
+        value = meta.get("cost_usd") if isinstance(meta, dict) else None
+        if isinstance(value, (int, float)):
+            cost += float(value)
+            cost_known = True
+    if not delta and not cost_known:
+        return
+    for k, v in delta.items():
+        total[k] = total.get(k, 0) + v
+    try:
+        from agents.run_budget import current
+
+        budget = current()
+        if budget is not None:
+            budget.record_usage(
+                delta.get("tokens_in", 0),
+                delta.get("tokens_out", 0),
+                delta.get("tokens_total", 0),
+                cost if cost_known else None,
+            )
+    except Exception:  # noqa: BLE001 —— 记账失败不能影响对话
+        pass
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -1342,6 +1536,8 @@ def stream_agent_with_validation(
                 "usage": dict(stats["usage"]),
                 "status": status,
                 "streamed": True,
+                # 与非流式版同一份预算实况（token/成本/拦截原因），否则两端口径不一
+                "budget": _budget_summary(),
             },
         }
 

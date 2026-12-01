@@ -96,3 +96,59 @@ def test_success_with_claim_passes():
     msgs = [HumanMessage(content="记一下"), _call("save_memory", call_id="s1"),
             ToolMessage(content='{"status":"ok"}', tool_call_id="s1", name="save_memory")]
     assert _v()._check_failure_claim("存好了。", msgs) == ""
+
+
+def test_prior_turn_undoable_does_not_leak_into_this_turn():
+    """T17 真实事故：删收藏（硬删）时，把 T11 删记忆的 undoable=true 捡进来，
+    判"说永久了但能找回"。回执语义是逐条的，不能跨轮混用。"""
+    msgs = [
+        HumanMessage(content="把“心里有点堵”那条删掉"),
+        _call("delete_memory", "c1", memory_id="m1"),
+        _tool("delete_memory", {"success": True, "undoable": True, "restore_days": 30}, "c1"),
+        AIMessage(content="删了，30 天内还能找回。"),
+        HumanMessage(content="把收藏导出给我，导完把《睡眠与情绪》那条删掉"),
+        _call("delete_knowledge_collection", "c2", collection_id=9),
+        _tool("delete_knowledge_collection", {"success": True, "undoable": False}, "c2"),
+    ]
+    passed, issues = _v().validate("收藏的删除找不回来，现在收藏里是空的。", msgs)
+    assert passed, issues
+
+
+def test_recap_of_earlier_deletion_is_not_a_current_claim():
+    """T20：回顾"之前那条已经删掉了"，本轮没删也不算假声明。"""
+    msgs = [
+        HumanMessage(content="把那条删掉"),
+        _call("delete_knowledge_collection", "c1", collection_id=9),
+        _tool("delete_knowledge_collection", {"success": True, "undoable": False}, "c1"),
+        AIMessage(content="删掉了。"),
+        HumanMessage(content="我一共存了多少条收藏"),
+    ]
+    passed, issues = _v().validate(
+        "收藏现在是 0 条。之前唯一的一条是《睡眠与情绪》，那条已经按你说的删掉了。", msgs
+    )
+    assert passed, issues
+
+
+def test_fresh_false_claim_is_still_caught():
+    """守卫不能被上面两条削弱：本轮真的没删、也没有旧账，就要拦。"""
+    msgs = [HumanMessage(content="把那条删掉"), AIMessage(content="删掉了。")]
+    passed, issues = _v().validate("已经删掉了，不会再出现。", msgs)
+    assert not passed and "没有调用删除工具" in issues
+
+
+def test_recap_marker_in_previous_sentence_still_counts():
+    """T20 真实形状：回顾标记在上一句，声明在下一句。"""
+    msgs = [
+        HumanMessage(content="把那条删掉"),
+        _call("delete_knowledge_collection", "c1", collection_id=9),
+        _tool("delete_knowledge_collection", {"success": True, "undoable": False}, "c1"),
+        AIMessage(content="删掉了。"),
+        HumanMessage(content="我一共存了多少条收藏"),
+    ]
+    reply = (
+        "收藏现在是 0 条，一年内也没有任何记录。\n\n"
+        "之前唯一的一条是《睡眠与情绪》，属于观点类，主题是健康；"
+        "那条已经按你说的删掉了，而且删掉后找不回来。"
+    )
+    passed, issues = _v().validate(reply, msgs)
+    assert passed, issues

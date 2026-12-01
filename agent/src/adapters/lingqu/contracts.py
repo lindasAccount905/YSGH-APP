@@ -66,6 +66,10 @@ class Usage(LingquModel):
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    #: 网关算出来的这一次调用花费（美元）。litellm 由响应头
+    #: `x-litellm-response-cost` / 本地价格表得出，放在 `_hidden_params.response_cost`。
+    #: 拿不到就是 0——**0 表示未知，不表示免费**，调用方不能拿 0 当"没花钱"上报。
+    cost_usd: float = 0.0
 
 
 class ModelRequest(LingquModel):

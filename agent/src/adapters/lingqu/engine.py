@@ -18,6 +18,32 @@ class EngineError(RuntimeError):
     pass
 
 
+def _response_cost(response: object, raw_usage: object) -> float:
+    """取这一次调用的真实花费（美元）；取不到返回 0.0（= 未知）。
+
+    来源优先级（都是网关自己算的，不在本地另建价格表）：
+      1. `response._hidden_params["response_cost"]` —— litellm 的标准位置，
+         它由响应头 `x-litellm-response-cost` 或网关本地价格表得出；
+      2. `usage.cost` —— 流式响应的最后一个 chunk 直接带 `usage.cost`；
+      3. `response_cost` 属性 —— 少数版本放在顶层。
+    三条都拿不到就是 0；**0 是"未知"，不是"免费"**（见 contracts.Usage）。
+    """
+    candidates = []
+    hidden = getattr(response, "_hidden_params", None)
+    if isinstance(hidden, dict):
+        candidates.append(hidden.get("response_cost"))
+    candidates.append(getattr(raw_usage, "cost", None))
+    candidates.append(getattr(response, "response_cost", None))
+    for value in candidates:
+        try:
+            cost = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            continue
+        if cost >= 0:
+            return cost
+    return 0.0
+
+
 @runtime_checkable
 class ModelEngine(Protocol):
     def complete(self, profile, request: ModelRequest, credential: Credential) -> ModelReply: ...
@@ -85,6 +111,7 @@ class LiteLLMEngine:
                 prompt_tokens=int(getattr(raw_usage, "prompt_tokens", 0) or 0),
                 completion_tokens=int(getattr(raw_usage, "completion_tokens", 0) or 0),
                 total_tokens=int(getattr(raw_usage, "total_tokens", 0) or 0),
+                cost_usd=_response_cost(response, raw_usage),
             )
             finish = str(getattr(choice, "finish_reason", "stop") or "stop")
             if finish not in {"stop", "tool_calls", "length"}:

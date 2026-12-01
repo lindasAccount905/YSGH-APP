@@ -146,6 +146,7 @@ def test_count_tool_calls_not_doubled():
 def test_proposed_but_unanswered_still_counted():
     """提议了但没结果（被预算拦下）也要算一次，否则会低估。"""
     from langchain_core.messages import AIMessage, HumanMessage
+
     from utils.output_validator import _count_tool_messages
 
     msgs = [HumanMessage(content="x"), AIMessage(content="", tool_calls=[
@@ -160,7 +161,7 @@ def test_same_tool_total_cap_catches_arg_variation():
     """
     b = rb.RunBudget(deadline_s=99, max_tool_calls=20, reserve_ratio=0,
                      max_repeat=9, max_per_tool=3, enforce=True)
-    for i, days in enumerate((7, 30, 90)):
+    for _i, days in enumerate((7, 30, 90)):
         assert b.check("get_recent_memories", {"days": days}) == ""
         b.record("get_recent_memories")
     reason = b.check("get_recent_memories", {"days": 365})
@@ -191,3 +192,61 @@ def test_parallel_checks_cannot_overshoot_cap():
     for t in ts:
         t.join()
     assert len(allowed) == 2, f"应只放行 2 个，实际 {len(allowed)}"
+
+
+# ── 第四类上限：token / 成本（2026-12-02） ───────────────────────────
+
+
+def test_token_cap_stops_next_tool_call():
+    """生成 token 到顶就不再开新工具——这是唯一"停得住"的时点（模型刚回来）。
+
+    口径是**输出** token：输入随会话增长（实测末轮已 81k），拿输入设固定上限
+    会在长会话里误杀；能失控的是生成与循环。
+    """
+    b = rb.RunBudget(deadline_s=99, max_tokens=300, reserve_ratio=0, enforce=True)
+    b.record_usage(80000, 100, 80100, 0.001)     # 输入很大但输出不多 → 不该拦
+    assert b.check("search_memories", {"q": "x"}) == ""
+    b.record_usage(90000, 250, 90250, 0.0001)    # 输出累计 350 > 300
+    reason = b.check("get_recent_memories", {"days": 7})
+    assert reason and "350 token" in reason
+
+
+def test_cost_cap_uses_gateway_cost_not_a_guess():
+    b = rb.RunBudget(deadline_s=99, max_cost_usd=0.01, reserve_ratio=0, enforce=True)
+    b.record_usage(100, 50, 150, 0.006)
+    assert b.check("save_memory", {}) == ""
+    b.record_usage(100, 50, 150, 0.006)          # 累计 0.012 > 0.01
+    reason = b.check("list_persons", {})
+    assert reason and "0.012" in reason
+
+
+def test_usage_defaults_and_zero_cost_is_unknown():
+    """默认只开生成 token 闸（3000，实测 max 769×4）；成本闸不设数字。
+
+    cost=None 表示"这次没拿到成本"，不能把已知成本稀释成 0。
+    """
+    b = rb.RunBudget(deadline_s=99)
+    assert b.max_tokens == rb.DEFAULT_MAX_TOKENS == 3000
+    assert b.max_cost_usd == 0.0
+    b.record_usage(10, 5, 15, 0.002)
+    b.record_usage(10, 5, 15, None)              # 无成本的一次
+    assert b.tokens_total == 30
+    assert b.cost_usd == pytest.approx(0.002)
+    assert b.cost_known is True
+
+
+def test_usage_counters_are_thread_safe():
+    """模型调用与改写调用可能在不同线程记账，累加不能丢。"""
+    import threading
+
+    b = rb.RunBudget(deadline_s=99)
+    def worker():
+        for _ in range(100):
+            b.record_usage(1, 1, 2, 0.000001)
+
+    ts = [threading.Thread(target=worker) for _ in range(8)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert b.tokens_total == 1600

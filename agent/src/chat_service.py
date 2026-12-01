@@ -764,6 +764,7 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
             from agents import metrics as _metrics
 
             _budget = (diag.get("budget") or {})
+            _usage = (diag.get("usage") or {})
             _metrics.observe_turn(
                 prompt_chars=int(_ctx_assembly_chars()),
                 history_msgs=int(_ctx_history_msgs(result)),
@@ -771,6 +772,10 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
                 status=str(diag.get("status") or ""),
                 stop_reason=str(_budget.get("stopped") or ""),
                 variant=str(_budget.get("variant") or ""),
+                tokens_in=int(_usage.get("tokens_in") or 0),
+                tokens_out=int(_usage.get("tokens_out") or 0),
+                cost_usd=float(_budget.get("cost_usd") or 0.0),
+                cost_known=bool(_budget.get("cost_known")),
             )
         except Exception:  # noqa: BLE001 —— 指标不能打断对话
             pass
@@ -929,6 +934,7 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                         from agents import metrics as _metrics
 
                         _bd = (payload.get("_diag") or {}).get("budget") or {}
+                        _us = (payload.get("_diag") or {}).get("usage") or {}
                         _metrics.observe_turn(
                             prompt_chars=int(_ctx_assembly_chars()),
                             history_msgs=int(_ctx_history_msgs(payload)),
@@ -936,6 +942,10 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                             status=str((payload.get("_diag") or {}).get("status") or ""),
                             stop_reason=str(_bd.get("stopped") or ""),
                             variant=str(_bd.get("variant") or ""),
+                            tokens_in=int(_us.get("tokens_in") or 0),
+                            tokens_out=int(_us.get("tokens_out") or 0),
+                            cost_usd=float(_bd.get("cost_usd") or 0.0),
+                            cost_known=bool(_bd.get("cost_known")),
                         )
                     except Exception:  # noqa: BLE001
                         pass

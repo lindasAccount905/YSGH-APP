@@ -331,3 +331,70 @@ def test_heal_matches_new_call_hex_tool_call_id():
     assert heal_dangling_tool_calls(_Agent(), {"configurable": {"thread_id": "t"}}) == 1
     (patch,) = updated["messages"]
     assert patch.tool_call_id == dangling_id
+
+
+# ── usage / 成本：翻译层不许把网关给的数丢掉（2026-12-02） ──────────────
+
+
+def test_generate_exposes_usage_metadata_and_cost():
+    """网关一直回 usage；丢的是这一层。没有它，H-01 的 token 上限与
+    H-09 的成本指标永远是 0。"""
+    from adapters.lingqu.contracts import Usage
+
+    reply = LLMResponse(
+        text="好",
+        finish="stop",
+        usage=Usage(prompt_tokens=123, completion_tokens=45, total_tokens=168, cost_usd=0.00042),
+    )
+    msg = LingquChatModel(gateway=FakeGateway(reply)).invoke([HumanMessage(content="hi")])
+    assert isinstance(msg, AIMessage)
+    assert msg.usage_metadata == {
+        "input_tokens": 123,
+        "output_tokens": 45,
+        "total_tokens": 168,
+    }
+    assert msg.response_metadata["cost_usd"] == pytest.approx(0.00042)
+
+
+def test_stream_chunk_carries_usage():
+    from adapters.lingqu.contracts import Usage
+
+    reply = LLMResponse(
+        text="好",
+        finish="stop",
+        usage=Usage(prompt_tokens=10, completion_tokens=2, total_tokens=12, cost_usd=0.00001),
+    )
+    model = LingquChatModel(gateway=FakeGateway(reply))
+    chunks = list(model.stream([HumanMessage(content="hi")]))
+    # LangChain 会追加一个收尾空 chunk（chunk_position="last"），所以按聚合口径断言，
+    # 这也正是上层 agent 拿到的形状。
+    merged = chunks[0]
+    for chunk in chunks[1:]:
+        merged = merged + chunk
+    assert merged.usage_metadata == {
+        "input_tokens": 10,
+        "output_tokens": 2,
+        "total_tokens": 12,
+    }
+
+
+def test_missing_usage_stays_none_instead_of_fake_zero():
+    """上游没给 usage 时留 None：0 会被误读成"这轮没花钱"。"""
+    model = LingquChatModel(gateway=FakeGateway(LLMResponse(text="好")))
+    msg = model.invoke([HumanMessage(content="hi")])
+    assert msg.usage_metadata in (None, {})
+    assert msg.response_metadata["cost_usd"] == 0.0
+
+
+def test_engine_cost_falls_back_to_hidden_params():
+    """非流式时 usage 里没有 cost，litellm 把它放在 _hidden_params.response_cost。"""
+    from adapters.lingqu.engine import _response_cost
+
+    class _Usage:
+        cost = None
+
+    class _Resp:
+        _hidden_params = {"response_cost": 0.000123}
+
+    assert _response_cost(_Resp(), _Usage()) == pytest.approx(0.000123)
+    assert _response_cost(object(), object()) == 0.0

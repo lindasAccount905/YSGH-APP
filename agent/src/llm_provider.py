@@ -263,6 +263,9 @@ def build_chat_model(settings: LlmSettings | None = None, streaming: bool = True
         max_tokens=settings.max_tokens,
         timeout=settings.timeout,
         streaming=streaming,
+        # 流式下默认**不带** usage（OpenAI 协议要求显式 `stream_options.include_usage`）。
+        # 不开这个开关，token/成本永远为 0——H-01/H-09 会被误判成"上游不提供"。
+        stream_usage=streaming,
         # 官方示例写法：推理开关放在 extra_body.enable_thinking
         extra_body=({"enable_thinking": settings.enable_thinking} if settings.is_dashscope else None),
         default_headers=settings.extra_headers or None,

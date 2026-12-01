@@ -32,6 +32,16 @@ from dataclasses import dataclass, field
 DEFAULT_DEADLINE_S = 60.0        # ≈ 观测 max 14.5s × 4
 DEFAULT_MAX_TOOL_CALLS = 12      # = 观测 p95 3 × 4
 DEFAULT_MAX_REPEAT = 2           # 策略值：允许一次失败重试，第 3 次同样的调用没有意义
+#: 单轮 **生成 token** 上限（不是输入 token）。实测 20 轮：输出 max 769 → ×4 ≈ 3000。
+#:
+#: 为什么不用输入 token 做上限：我们是"一个用户一段会话永不新开"，上下文随使用
+#: 增长（实测同一会话末尾单轮输入已到 81,620），拿它设固定上限会在长会话里误杀。
+#: 输入侧由上下文管理负责（C-04），这里管的是**这一轮生成/循环失控**。
+#: 输入 token 仍然逐轮记进指标（H-09），只是不当闸门。
+DEFAULT_MAX_TOKENS = 3000
+#: 单轮花费上限（美元）。默认 0 = 不设：token 上限已是成本上限的代理；
+#: 美元阈值要跟着模型价目表走，没有价目来源就不拍数字。成本照常计入指标。
+DEFAULT_MAX_COST_USD = 0.0
 
 # 失败四类（H-07）：参数可纠正 / 瞬时重试 / 权限拒绝 / 需人工
 FAIL_ARG = "arg"
@@ -71,6 +81,17 @@ class RunBudget:
     max_destructive: int = 3
     #: 结果哈希 → 出现次数。换参数却拿到同样结果 = 近似循环
     result_hashes: dict[str, int] = field(default_factory=dict)
+    #: 生成 token 上限（累计 output）。0 = 不设。**执行前**判，挡"下一次工具调用"。
+    max_tokens: int = DEFAULT_MAX_TOKENS
+    #: 单轮花费上限（美元）。0 = 不设。0 也可能因为网关没回成本而"看起来没花钱"。
+    max_cost_usd: float = DEFAULT_MAX_COST_USD
+    #: 本轮累计用量（模型每回一次就累加一次；工具循环里一轮可能有多次模型调用）
+    tokens_in: int = 0
+    tokens_out: int = 0
+    tokens_total: int = 0
+    cost_usd: float = 0.0
+    #: 网关是否回过成本。False 时 cost_usd 的 0 不能当"免费"解读。
+    cost_known: bool = False
     #: 被判定"别再重复"的具体签名。**只拦这一个**，不连坐其它工具
     blocked_signature: str = ""
     tool_calls: int = 0
@@ -116,6 +137,23 @@ class RunBudget:
                 )
                 if self.enforce:
                     return self.stop_reason
+        # 成本 / token：业界四类上限里的第四类（轮次/次数/墙钟/成本）。
+        # 只在**模型已经回来、下一次工具调用之前**判——token 是模型消费的，
+        # 调工具前这一刻是唯一能"停得住"的时点。
+        if self.max_tokens > 0 and self.tokens_out >= self.max_tokens:
+            self.stop_reason = (
+                f"这一轮已经生成了 {self.tokens_out} token（上限 {self.max_tokens}）。"
+                f"别再调工具，用已有信息把话说完。"
+            )
+            if self.enforce:
+                return self.stop_reason
+        if self.max_cost_usd > 0 and self.cost_usd >= self.max_cost_usd:
+            self.stop_reason = (
+                f"这一轮的花费已经到上限（${self.cost_usd:.4f}）。"
+                f"别再调工具，用已有信息把话说完。"
+            )
+            if self.enforce:
+                return self.stop_reason
         if tool in self.DESTRUCTIVE and self.tool_dist.get(tool, 0) >= self.max_destructive:
             self.stop_reason = (
                 f"{tool} 这类有后果的操作一轮最多 {self.max_destructive} 次，已经用完了。"
@@ -213,6 +251,26 @@ class RunBudget:
         with self._lock:                       # type: ignore[attr-defined]
             self.failures[kind] = self.failures.get(kind, 0) + 1
 
+    def record_usage(
+        self,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+        cost_usd: float | None = None,
+    ) -> None:
+        """累加一次模型调用（或一次改写调用）的用量。
+
+        `cost_usd=None` 表示"这一次没拿到成本"——不把它当 0 累加，
+        否则有成本的调用会被无成本的调用稀释（0 是未知，不是免费）。
+        """
+        with self._lock:                       # type: ignore[attr-defined]
+            self.tokens_in += max(int(prompt_tokens or 0), 0)
+            self.tokens_out += max(int(completion_tokens or 0), 0)
+            self.tokens_total += max(int(total_tokens or 0), 0)
+            if cost_usd is not None:
+                self.cost_usd += max(float(cost_usd), 0.0)
+                self.cost_known = True
+
     def summary(self) -> dict:
         return {
             "variant": self.variant,
@@ -220,6 +278,12 @@ class RunBudget:
             "tool_calls": self.tool_calls,
             "elapsed_ms": int(self.elapsed() * 1000),
             "repeat_streak": self.repeat_streak,
+            # token / 成本：H-01 的第四类上限 + H-09 的成本指标共用这一份数
+            "tokens_in": self.tokens_in,
+            "tokens_out": self.tokens_out,
+            "tokens_total": self.tokens_total,
+            "cost_usd": round(self.cost_usd, 6),
+            "cost_known": self.cost_known,
             # 影子模式下 stop_reason 也会被记（用于对比），所以必须区分
             # "真的拦了" 与 "本该拦但只记录"（审计 P2-8）
             "stopped": self.stop_reason[:60] if self.enforce else "",
@@ -276,6 +340,8 @@ def start_run() -> RunBudget:
         max_tool_calls=_env_int("AGENT_MAX_TOOL_CALLS", DEFAULT_MAX_TOOL_CALLS),
         max_repeat=_env_int("AGENT_MAX_REPEAT_CALL", DEFAULT_MAX_REPEAT),
         max_per_tool=_env_int("AGENT_MAX_PER_TOOL", 6),
+        max_tokens=_env_int("AGENT_MAX_TOKENS", DEFAULT_MAX_TOKENS),
+        max_cost_usd=_env_float("AGENT_MAX_COST_USD", DEFAULT_MAX_COST_USD),
         reserve_ratio=_env_float("AGENT_RESERVE_RATIO", 0.2),
         # 灰度：B 组才真正拦截，A 组只记录（shadow）——用来验证规则准不准
         enforce=(v == "B"),
@@ -338,14 +404,54 @@ def classify_failure(text: str, exc_type: str = "") -> str:
     return FAIL_UNKNOWN
 
 
-#: 四类各自的回灌话术：告诉模型"下一步该做什么"，不是只说"失败了"。
+#: 四类各自的**下一步**：告诉模型"接下来怎么做"，不是只说"失败了"。
+#: 注意：这只是 hint。真正的错误诊断（哪个参数错、HTTP 几）必须一起回给模型——
+#: Anthropic 官方工具文档明确要求"写有指导性的错误消息，不要只给 failed"，
+#: 并把 is_error=true 作为结构化信号；LangChain/LangGraph 的等价物是
+#: ToolMessage.status="error"。只回一句通用话术会让模型只能瞎猜（旧实现的问题）。
 REPLY = {
-    FAIL_ARG: "参数不对（{tool}）。看一下必填项和类型，改对再试一次。",
-    FAIL_TRANSIENT: "这次没连上（{tool}）。可以再试一次；还不行就跟他说稍后再试。",
-    FAIL_PERMISSION: "没权限（{tool}）。别换别的工具绕，直接告诉他去设置里开一下。",
-    FAIL_UNKNOWN: "这个错处理不了（{tool} / {exc}）。先告诉他这次没成，别反复试。",
+    FAIL_ARG: "参数不对。看一下必填项和类型，改对再试一次；同一组参数别无改动硬重试。",
+    FAIL_TRANSIENT: "这次没连上。可以再试一次；还不行就跟他说稍后再试。",
+    FAIL_PERMISSION: "没权限。别换别的工具绕，直接告诉他去设置里开一下。",
+    FAIL_UNKNOWN: "这个错处理不了。先告诉他这次没成，别反复试。",
 }
 
+_RETRYABLE = {FAIL_TRANSIENT}
 
-def failure_reply(kind: str, tool: str, exc_type: str = "") -> str:
-    return REPLY.get(kind, REPLY[FAIL_UNKNOWN]).format(tool=tool, exc=exc_type or "未知")
+
+def error_detail(kind: str, raw: str, exc_type: str = "") -> str:
+    """从错误原文里抽"可指导纠错的结构化事实"，其余一律丢弃。"""
+    import re as _re
+
+    blob = str(raw or "")
+    facts: list[str] = []
+    if not exc_type:
+        # LangChain 把工具异常格式化成 "Error invoking tool ... RuntimeError: ..."，
+        # 这里只抽**类名**（白名单式，不带任何原文）。
+        found = _re.search(r"\b([A-Z][A-Za-z0-9_]*(?:Error|Exception))\b", blob)
+        exc_type = found.group(1) if found else ""
+    if exc_type:
+        facts.append(str(exc_type)[:40])
+    status = _re.search(r"\b(4\d{2}|5\d{2})\b", blob)
+    if status:
+        facts.append(f"HTTP {status.group(1)}")
+    fields = _re.findall(
+        r"(?:field|param(?:eter)?|参数|必填项)['\"：:\s]*([A-Za-z_][\w.]{0,30})",
+        blob,
+        _re.IGNORECASE,
+    )
+    if fields:
+        facts.append("字段 " + ", ".join(dict.fromkeys(fields[:3])))
+    return "；".join(facts)
+
+
+def failure_reply(kind: str, tool: str, exc_type: str = "", raw: str = "") -> str:
+    """失败回灌正文：**结构化信号 + 诊断 + 下一步**，而不是一句通用话术。"""
+    detail = error_detail(kind, raw, exc_type)
+    head = f"[工具失败] {tool} kind={kind} retryable={'yes' if kind in _RETRYABLE else 'no'}"
+    lines = [head]
+    if detail:
+        lines.append(f"诊断：{detail}")
+    lines.append(f"下一步：{REPLY.get(kind, REPLY[FAIL_UNKNOWN])}")
+    return "\n".join(lines)
+

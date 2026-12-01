@@ -313,6 +313,36 @@ class LingquChatModel(BaseChatModel):
         ]
 
     @staticmethod
+    def _usage_metadata(reply: Any) -> dict[str, int] | None:
+        """把网关的 usage 翻成 LangChain 的 `usage_metadata`。
+
+        为什么必须在这里翻（2026-12-02）：网关一直都有返回 usage（非流式在
+        `response.usage`，流式在 `chunk.usage`），但这一层只拷贝了文本与工具调用，
+        usage 被丢在外面 ⇒ 上层 `extract_usage` 永远拿到 0 ⇒ H-01 的 token 预算
+        与 H-09 的成本指标被误判成"网关不给"。
+        """
+        usage = getattr(reply, "usage", None)
+        if usage is None:
+            return None
+        total = int(getattr(usage, "total_tokens", 0) or 0)
+        if total <= 0:
+            return None
+        return {
+            "input_tokens": int(getattr(usage, "prompt_tokens", 0) or 0),
+            "output_tokens": int(getattr(usage, "completion_tokens", 0) or 0),
+            "total_tokens": total,
+        }
+
+    @staticmethod
+    def _cost_usd(reply: Any) -> float:
+        """网关算的花费（美元）。0 = 未知，不是免费。"""
+        usage = getattr(reply, "usage", None)
+        try:
+            return float(getattr(usage, "cost_usd", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    @staticmethod
     def _note_length_cut(reply: Any) -> None:
         if getattr(reply, "finish", "") != "length":
             return
@@ -340,6 +370,7 @@ class LingquChatModel(BaseChatModel):
         message = AIMessage(
             content=reply.text,
             tool_calls=self._new_tool_calls(reply),
+            usage_metadata=self._usage_metadata(reply),
             additional_kwargs=(
                 {"reasoning_content": reply.reasoning_content}
                 if getattr(reply, "reasoning_content", "")
@@ -349,11 +380,17 @@ class LingquChatModel(BaseChatModel):
                 "profile_id": getattr(reply, "profile_id", ""),
                 "model": getattr(reply, "model", ""),
                 "finish": reply.finish,
+                "cost_usd": self._cost_usd(reply),
             },
         )
         return ChatResult(
             generations=[ChatGeneration(message=message)],
-            llm_output={"model": getattr(reply, "model", ""), "finish": reply.finish},
+            llm_output={
+                "model": getattr(reply, "model", ""),
+                "finish": reply.finish,
+                "token_usage": self._usage_metadata(reply) or {},
+                "cost_usd": self._cost_usd(reply),
+            },
         )
 
     def _stream(
@@ -374,6 +411,7 @@ class LingquChatModel(BaseChatModel):
         calls = self._new_tool_calls(reply)
         chunk = AIMessageChunk(
             content=reply.text,
+            usage_metadata=self._usage_metadata(reply),
             tool_call_chunks=[
                 {
                     "name": call["name"],
@@ -388,6 +426,7 @@ class LingquChatModel(BaseChatModel):
                 "profile_id": getattr(reply, "profile_id", ""),
                 "model": getattr(reply, "model", ""),
                 "finish": reply.finish,
+                "cost_usd": self._cost_usd(reply),
             },
         )
         yield ChatGenerationChunk(message=chunk)

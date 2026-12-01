@@ -119,7 +119,10 @@ def test_tool_call_only_chunks_are_not_previewed():
 def test_validation_failure_replaces_preview(monkeypatch):
     """校验不过且可重试 ⇒ 出 `replace`（整段），终态取重试轮，validator_rounds=1。"""
     bad = "hello 我记下了"  # 含英文 ⇒ 命中语言限制（可重试的纯输出形态问题）
-    good = "好的，已经帮你记下了"
+    # 2026-12-02：原来的 good 写成"已经帮你记下了"——它本身就违反第 7 项
+    # （不许报存/记完成态），所以"重试后应通过"这个前提不成立，这条测试
+    # 在基线就是红的。换成一句合规的正文，断言口径不动。
+    good = "刚才你说要记一下，我在这儿，慢慢说就行，不用急着整理。"
     agent = _FakeAgent(
         deltas=[bad],
         messages=[HumanMessage(content="记一下"), AIMessage(content=bad)],

@@ -38,12 +38,22 @@ def observe_turn(
     status: str = "",
     stop_reason: str = "",
     variant: str = "",
+    tokens_in: int = 0,
+    tokens_out: int = 0,
+    cost_usd: float = 0.0,
+    cost_known: bool = True,
 ) -> None:
     with _LOCK:
         _STATE["turns"] = _STATE.get("turns", 0) + 1
         _STATE["prompt_chars_sum"] = _STATE.get("prompt_chars_sum", 0) + prompt_chars
         _STATE["prompt_chars_max"] = max(_STATE.get("prompt_chars_max", 0), prompt_chars)
         _STATE["tool_calls_sum"] = _STATE.get("tool_calls_sum", 0) + tool_calls
+        _STATE["tokens_in_sum"] = _STATE.get("tokens_in_sum", 0) + max(tokens_in, 0)
+        _STATE["tokens_out_sum"] = _STATE.get("tokens_out_sum", 0) + max(tokens_out, 0)
+        _STATE["cost_usd_sum"] = _STATE.get("cost_usd_sum", 0.0) + max(cost_usd, 0.0)
+        _STATE["tokens_in_max"] = max(_STATE.get("tokens_in_max", 0), tokens_in)
+        # 网关没回成本时**别把 0 当免费**：单独记"有多少轮是未知成本"
+        _STATE["cost_unknown_turns"] = _STATE.get("cost_unknown_turns", 0) + (0 if cost_known else 1)
         _DIST["prompt_chars"][str(prompt_chars // 2000 * 2) + "k"] += 1
         _DIST["history_msgs"][str(history_msgs // 20 * 20) + "+"] += 1
         _DIST["tool_calls"][str(tool_calls)] += 1
@@ -76,6 +86,14 @@ def snapshot() -> dict:
             "prompt_chars_avg": int(_STATE.get("prompt_chars_sum", 0) / turns) if turns else 0,
             "prompt_chars_max": _STATE.get("prompt_chars_max", 0),
             "tool_calls_avg": round(_STATE.get("tool_calls_sum", 0) / turns, 2) if turns else 0,
+            # token / 成本：H-09 的成本项。cost_usd 只在 cost_known 的轮次上有意义，
+            # 所以同时暴露"未知成本的轮数"，避免把 0 读成"免费"。
+            "tokens_in_avg": int(_STATE.get("tokens_in_sum", 0) / turns) if turns else 0,
+            "tokens_out_avg": int(_STATE.get("tokens_out_sum", 0) / turns) if turns else 0,
+            "tokens_in_max": _STATE.get("tokens_in_max", 0),
+            "cost_usd_total": round(_STATE.get("cost_usd_sum", 0.0), 6),
+            "cost_usd_avg": round(_STATE.get("cost_usd_sum", 0.0) / turns, 6) if turns else 0.0,
+            "cost_unknown_turns": _STATE.get("cost_unknown_turns", 0),
             "distributions": {k: dict(v) for k, v in _DIST.items()},
         }
 

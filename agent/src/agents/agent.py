@@ -16,8 +16,8 @@ from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
 from langgraph.graph import MessagesState
 from langgraph.graph.message import add_messages
 
+from agents import metrics, run_budget
 from agents.prompt_layers import PromptAssembler, PromptPersonaView
-from agents import metrics, resilience, run_budget
 from agents.skills import read_skill, reset_read_skills
 
 # 唯一模型出口（设计 v2 §3.5）：`build_model()` 按 AGENT_LLM_BACKEND 决定走
@@ -151,13 +151,14 @@ def handle_tool_errors(request, handler):
     try:
         # H-07 对齐业界：读类工具遇瞬时错误**自动退避重试**；写类绝不重试；
         # 连续失败打开熔断。原来是直接抛给模型，等于让最不会等的那一方来决定要不要等。
-        from agents.resilience import READ_TOOLS, CircuitOpen, call as retry_call
+        from agents.resilience import READ_TOOLS, CircuitOpen
+        from agents.resilience import call as retry_call
 
         try:
             result, _attempts, _err = retry_call(
                 tool_name, handler, request, retryable=tool_name in READ_TOOLS
             )
-        except CircuitOpen as ce:
+        except CircuitOpen:
             from yishu.observability import log_event as _le
 
             _le("tool_circuit_blocked", level=logging.WARNING, tool=tool_name)
@@ -165,6 +166,9 @@ def handle_tool_errors(request, handler):
                 content=f"{tool_name} 刚才连续失败，已暂停调用。先把能说的说完；"
                         f"要再试就等一会儿，别一直撞它。",
                 tool_call_id=request.tool_call["id"],
+                status="error",
+                additional_kwargs={"tool_failed": True, "failure_kind": run_budget.FAIL_TRANSIENT},
+                name=tool_name,
             )
     except Exception as e:  # noqa: BLE001 —— 兜底转消息，故意的宽 catch
         from yishu.observability import log_event
@@ -182,10 +186,22 @@ def handle_tool_errors(request, handler):
             # （含密码）、服务器绝对路径、SQL 片段；而**工具结果会进 LLM 上下文**，
             # 模型完全可能把它复述给用户 —— 那等于绕过了 `/v1/chat` 刚做好的
             # "异常原文只进日志不进响应"。两处口径必须一致。
-            # 只给**异常类型名**：足够让模型区分「参数非法 / 无权限 / DB 故障」
-            # 并给出不同反应，又不带任何内部信息；细节已由上面 tool_error 落盘。
-            content=(f"操作遇到问题（{type(e).__name__}）。请检查入参是否合法后重试；若反复出现，请告知用户稍后再试。"),
+            # 2026-12-02：不是"只给类型名"，而是**清洗后的诊断**——Anthropic 工具文档
+            # 要求错误信息说明出了什么事、下一步试什么，只给类型名模型无法自我纠正。
+            # 清洗规则见 `run_budget.error_detail`（只抽类名/HTTP 状态/字段名，不搬原文）。
+            content=run_budget.failure_reply(
+                run_budget.classify_failure(str(e)[:200], type(e).__name__),
+                tool_name,
+                type(e).__name__,
+                raw=str(e)[:300],
+            ),
             tool_call_id=request.tool_call["id"],
+            status="error",
+            additional_kwargs={
+                "tool_failed": True,
+                "failure_kind": run_budget.classify_failure(str(e)[:200], type(e).__name__),
+            },
+            name=tool_name,
         )
 
     from yishu.observability import log_event
@@ -199,8 +215,18 @@ def handle_tool_errors(request, handler):
     # LangChain 在更内层就把异常格式化成了 `ToolMessage("Error invoking tool ...")`。
     # 于是上面那个 `except Exception` + `tool_error` 埋点**是死代码**（一次都没触发过），
     # 工具失败在日志里完全不可见，只表现为 LLM 反复重试直到撞递归上限。
-    # 因此必须从返回值里识别这层包装，否则这类故障永远查不出来。
-    is_error = "Error invoking tool" in result_text or "操作遇到问题" in result_text
+    #
+    # 2026-12-02：识别方式改为**先看结构化信号**（LangChain 的标准是
+    # `ToolMessage.status="error"`，等价于 Anthropic 的 `is_error`），文本匹配只作
+    # 旧数据兼容。原来只靠 `"Error invoking tool" in text` 猜，措辞一变就失明。
+    _failure_flag = bool((getattr(result, "additional_kwargs", None) or {}).get("tool_failed"))
+    is_error = (
+        getattr(result, "status", "") == "error"
+        or _failure_flag
+        or "Error invoking tool" in result_text
+        or "[工具失败]" in result_text
+        or "操作遇到问题" in result_text
+    )
     if b is not None:
         b.record(tool_name)
         _loop = b.record_result(tool_name, result_text)
@@ -217,9 +243,14 @@ def handle_tool_errors(request, handler):
             b.record_failure(failure_kind)
         metrics.observe_failure(failure_kind)
         result = ToolMessage(
-            content=run_budget.failure_reply(failure_kind, tool_name),
+            # 这里没有异常对象（是 LangChain 把异常格式化成 ToolMessage 后返回的），
+            # 异常类型从正文里抽；抽不到也不影响"kind + 下一步"。
+            content=run_budget.failure_reply(failure_kind, tool_name, raw=result_text),
             tool_call_id=getattr(result, "tool_call_id", None) or request.tool_call["id"],
-            # 结构化标记：正文被替换后，下游仍能可靠判定"这一次失败了"
+            # 结构化标记（两处都有，各有用途）：
+            #   status="error" 是 LangChain/Anthropic 的标准信号，供框架与下游读；
+            #   additional_kwargs 便于序列化后仍可判定（checkpoint 里只保留 dict）。
+            status="error",
             additional_kwargs={"tool_failed": True, "failure_kind": failure_kind},
             name=tool_name,
         )
