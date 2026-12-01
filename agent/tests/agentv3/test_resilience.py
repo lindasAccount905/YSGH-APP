@@ -91,7 +91,7 @@ def test_same_result_with_different_args_stops():
     assert b.record_result("search_memories", same) == ""
     assert b.record_result("search_memories", same) == ""
     assert b.record_result("search_memories", same) != ""
-    assert "结果一样" in b.stop_reason
+    assert "结果重复" in b.stop_reason
 
 
 # ── 破坏性工具单独限次 ─────────────────────────────────────────

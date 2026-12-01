@@ -17,7 +17,7 @@ from langgraph.graph import MessagesState
 from langgraph.graph.message import add_messages
 
 from agents.prompt_layers import PromptAssembler, PromptPersonaView
-from agents import artifacts, metrics, run_budget
+from agents import metrics, resilience, run_budget
 from agents.skills import read_skill, reset_read_skills
 
 # 唯一模型出口（设计 v2 §3.5）：`build_model()` 按 AGENT_LLM_BACKEND 决定走
@@ -151,8 +151,7 @@ def handle_tool_errors(request, handler):
     try:
         # H-07 对齐业界：读类工具遇瞬时错误**自动退避重试**；写类绝不重试；
         # 连续失败打开熔断。原来是直接抛给模型，等于让最不会等的那一方来决定要不要等。
-        from agents.artifacts import READ_TOOLS
-        from agents.resilience import CircuitOpen, call as retry_call
+        from agents.resilience import READ_TOOLS, CircuitOpen, call as retry_call
 
         try:
             result, _attempts, _err = retry_call(
@@ -208,18 +207,6 @@ def handle_tool_errors(request, handler):
         if _loop:
             log_event("tool_near_loop", level=logging.WARNING, tool=tool_name)
 
-    # ── H-08：读类工具的大结果落库，上下文只留摘要 ───────────────
-    # 只压"可以重跑"的读类工具：标记里让模型用同样参数再调一次即可回捞。
-    # 写类工具结果短，且重跑有副作用，一律不压。
-    artifact_id = ""
-    if not is_error:
-        # 用干净的 content，不用 str(ToolMessage)（那是 repr，会多出 content= 外壳）。
-        # H-08：只留档，**不动返回给模型的正文**——当前轮的结果模型正要拿去回答。
-        _clean = result.content if isinstance(result, ToolMessage) else result_text
-        _text, artifact_id = artifacts.maybe_offload(tool_name, str(_clean))
-        if artifact_id:
-            metrics.observe_artifact()
-
     # ── H-07：失败分四类，回灌的话术跟着变 ─────────────────────
     # 原来一律回「请检查入参后重试」：参数错、没权限、网络抖、真出故障
     # 收到同一句话，模型只能瞎试，用户听到的永远是"服务不可用"。
@@ -232,6 +219,9 @@ def handle_tool_errors(request, handler):
         result = ToolMessage(
             content=run_budget.failure_reply(failure_kind, tool_name),
             tool_call_id=getattr(result, "tool_call_id", None) or request.tool_call["id"],
+            # 结构化标记：正文被替换后，下游仍能可靠判定"这一次失败了"
+            additional_kwargs={"tool_failed": True, "failure_kind": failure_kind},
+            name=tool_name,
         )
         result_text = str(result)
 
@@ -247,6 +237,9 @@ def handle_tool_errors(request, handler):
         # 整段入参回显进日志。
         err_head=result_text[-200:].replace("\n", " ") if is_error else "",
         failure_kind=failure_kind,
+        # H-08 判定为不需要（审计 B2）：原"落盘留档"默认关闭且不截断上下文，
+        # 属于"没人读的死代码 + 明文隐私面"。这里只留一行"结果多大"，够排障。
+        large_result=(len(result_text) > 800),
         # 默认空。排查"工具到底返回了什么"时才设 AGENT_DEBUG_TOOL_RESULT=1——
         # 隐私纪律要求默认不落内容，但这一个开关的缺失曾让"空 ToolMessage"
         # 这类事实无法确认，只能靠 result_len 反推。

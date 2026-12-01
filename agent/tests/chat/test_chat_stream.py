@@ -96,11 +96,11 @@ def test_deltas_then_single_final():
     final = events[-1][1]
     assert final["_diag"]["status"] == "passed"
     assert final["_diag"]["streamed"] is True
-    # ⚠️ 计数口径沿用同步版 `_count_tool_messages` / `tool_call_distribution`：
-    # 一次工具调用会同时被「AIMessage.tool_calls」与「ToolMessage」各记一次 ⇒ 值为 2。
-    # 这里**刻意不改**（改了流式/同步两端口径就不一致，跨端点比延迟会失去可比性）。
-    assert final["_diag"]["tool_calls"] == 2
-    assert final["_diag"]["tool_dist"] == {"search_memories": 2}
+    # 2026-12-02 修正：原注释写"刻意保持 2"，但那是**同一次调用被数两遍**的
+    # 老 bug（AIMessage.tool_calls 与 ToolMessage 各记一次）。
+    # 现在两个端点都按 `tool_call_id` 对齐，一次调用只记一次 ⇒ 1。
+    assert final["_diag"]["tool_calls"] == 1
+    assert final["_diag"]["tool_dist"] == {"search_memories": 1}
     assert final["messages"][-1].content == text
 
 

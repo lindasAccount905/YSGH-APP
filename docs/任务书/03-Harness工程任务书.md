@@ -24,12 +24,12 @@
 
 | 编号 | 状态 | 落地位置 | 备注 |
 |---|---|---|---|
-| **H-01** 六项终止 | **完成（5/6）** | `agents/run_budget.py` + 中间件 | 步数（`recursion_limit`）/ 墙钟 60s / 工具总次数 12 / 同签名重复 3 / **同工具总次数 4** 均生效；**token 做不了**——网关不回 usage（实测 `tokens_in=0`） |
+| **H-01** 六项终止 | **完成（5/6，含审计后修正）** | `agents/run_budget.py` + 中间件 | 步数（`recursion_limit`）/ 墙钟 60s / 工具总次数 12 / 同签名重复 3 / **同工具总次数 6** 均生效；**token 做不了**——网关不回 usage（实测 `tokens_in=0`） |
 | **H-02** 预算前置 | **完成** | 同上 `reserve_ratio=0.2` | 执行**前**判断；最后 20% 只收尾不开新事，保证"能把话说完整" |
 | **H-04** Trace | **完成** | `prompt_layers` · `chat_service` | `assembly_fp` + 每块字数 + `model` + `budget` + `variant` |
 | **H-06** 完成声明对账 | **完成（删除域）** | `OutputValidator._check_delete_claims` | 说删了要真删；说"永久"必须 `undoable=false`；定语指代不误判 |
 | **H-07** 失败四类 | **完成** | `run_budget.classify_failure` | arg / transient / permission / unknown，话术各异 |
-| **H-08** 大结果留档 | **完成（只留档，不截断当前轮）** | `agents/artifacts.py` → `/data/artifacts` | 见下方"设计修正" |
+| **H-08** 大结果留档 | **判定不需要（已删除实现）** | 原 `agents/artifacts.py` 已删；改为一行日志 `large_result=true` | 审计 B2：默认关闭 + 不截断上下文 ⇒ 死代码 + 明文隐私面；真要瘦身属 C-04 |
 | **H-09** 指标 | **完成（6 项）** | `agents/metrics.py` + `GET /metrics` | turns / stopped / artifacts / prompt 字数分布 / 工具数分布 / 校验状态 / 失败类型 / 灰度分组；**token 仍缺** |
 | **H-10** 灰度回滚 | **完成** | `agents/rollout.py` | 按 `user_id` 确定性分桶；`AGENT_ROLLOUT_PCT` 控制；A 组 shadow 只记不拦，调回 0 即全量回退 |
 
@@ -75,6 +75,34 @@
 
 
 ---
+
+
+---
+
+## 独立审计后的修正（2026-12-02）
+
+审计结论：**不通过**（5 处必修）。逐条处理：
+
+| # | 审计判定 | 根因 | 处置 |
+|---|---|---|---|
+| P0-1 | 第 9 项「失败却报完成」**逻辑上永不触发** | 中间件把失败 ToolMessage 的正文**替换**成四类话术（不含文本标记），而校验器只认文本标记 | 失败消息带 `additional_kwargs={"tool_failed": True, "failure_kind": ...}`，校验器优先读该字段；文本标记只作旧数据兼容 |
+| P0-2 | 第 8 项把「引用旧事」判成本轮声明 | 用 `find("已经删")` 看后一个字；「已经删**掉**的那条」里"掉"不在定语集合 | 改成锚定正则 + 负向先行断言：`(?:删掉|删除|删)了(?!\s*(?:的|那|这))`，并补两条定语用例 |
+| P0-3 | 同签名命中后**全局粘滞**，把其它工具一起锁死 | `check()` 顶部守卫读全局 `stop_reason` | 改为只挡该签名（`blocked_signature`）；文案不再说"换个做法"却断掉所有通道 |
+| P0-4 | `tests/chat/test_chat_stream.py` 断言是红的 | 我只跑了 `tests/agentv3`，没跑 `tests/` | 断言改为新口径（1 次调用），此后验收命令包含 `tests/` 全量 |
+| P1-5 | 文档数字与代码不一致（4 vs 6；p50） | 手写数字没回头核 | 已改：同工具 6；补「12 是硬上限，收尾预留后第 10 次前就停」 |
+| P1-6 | `history_msgs` 用 `len-4` 魔数；流式路径无指标 | 拍脑袋常数 + 只接了同步端点 | 改为真实切片；流式 `final` 补 `observe_turn` |
+| P2-7 | 被拦/失败的 ToolMessage 无 name，分布看不到 | 分布按 `name` 统计 | 用 `tool_call_id → tool_calls.name` 回填 |
+| P2-8 | `check` 与 `record` 非原子，并行会超发（实测上限 2 放行 6） | 计数在执行后 | **名额在 check 时预占**；补并发测试（6 线程只放 2） |
+| P2-9 | 影子模式把「本该拦」算进 `stopped_turns` | 只记 `stopped` | 增加 `would_stop`，区分「真拦」与「只记录」 |
+
+**同时按审计建议删掉 `agents/artifacts.py`**（131 行）：它默认关闭、不截断上下文、
+只写一份没人读的明文副本。H-08 判为「不需要」，真正的上下文瘦身属 C-04。
+
+**审计最扎心的三条**（原文保留）：
+1. 我"自查 7 个缺陷"只跑了 `tests/agentv3`，仓库里对同一函数有守卫测试因此变红；
+2. 用 e2e 的 `max=3` 反推阈值 12/6，而那 3 次恰恰是被 `recursion_limit=10` 压出来的上界；
+3. `_check_failure_claim` 的测试用手搓消息，测的是生产不存在的形状。
+
 
 ## 与业界最佳实践的对照（2026-12-02 自查）
 

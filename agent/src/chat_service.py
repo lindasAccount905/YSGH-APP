@@ -124,10 +124,19 @@ def _ctx_assembly_chars() -> str:
 
 
 def _ctx_history_msgs(result) -> int:
-    """本轮之前的历史消息数（= 总消息数 - 本轮新增）。"""
+    """本轮之前的历史消息数。
+
+    2026-12-02 修：原来写 `len(msgs) - 4`，是拍脑袋的常数——一轮里有工具调用时
+    会虚高 2+（审计 P1-6）。改成**本轮最后一条用户消息之前的条数**，与
+    "本轮新增"的定义对齐。
+    """
     try:
         msgs = (result or {}).get("messages") or []
-        return max(0, len(msgs) - 4)
+        for i in range(len(msgs) - 1, -1, -1):
+            m = msgs[i]
+            if getattr(m, "type", "") == "human" and "[校验反馈]" not in str(getattr(m, "content", "")):
+                return i
+        return 0
     except Exception:  # noqa: BLE001
         return 0
 
@@ -914,6 +923,22 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                     yield _sse("replace", {"text": payload})
                 elif kind == "final":
                     reply = _normalize_reply(payload)
+                    # 2026-12-02：流式路径原来**不记指标**，`/metrics` 只覆盖同步端点
+                    # （审计 P1-6）。补上，否则生产走流式时这套指标基本是空的。
+                    try:
+                        from agents import metrics as _metrics
+
+                        _bd = (payload.get("_diag") or {}).get("budget") or {}
+                        _metrics.observe_turn(
+                            prompt_chars=int(_ctx_assembly_chars()),
+                            history_msgs=int(_ctx_history_msgs(payload)),
+                            tool_calls=int((payload.get("_diag") or {}).get("tool_calls") or 0),
+                            status=str((payload.get("_diag") or {}).get("status") or ""),
+                            stop_reason=str(_bd.get("stopped") or ""),
+                            variant=str(_bd.get("variant") or ""),
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
                     latency_ms = int((time.monotonic() - started) * 1000)
                     diag = payload.get("_diag") if isinstance(payload, dict) else None
                     diag = diag or {}

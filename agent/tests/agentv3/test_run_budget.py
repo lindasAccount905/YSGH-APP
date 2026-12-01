@@ -32,6 +32,7 @@ def test_wall_clock_stops_further_tool_calls():
 
 def test_tool_call_cap():
     # reserve_ratio=0：这条专测**硬上限**，收尾预留由 test_reserve_* 覆盖
+    # 2026-12-02：名额在 check 时**预占**（record 只记分布），所以这里不再手动 record
     b = _budget(max_tool_calls=2, deadline_s=99, reserve_ratio=0)
     assert b.check("a", 1) == ""
     b.record("a")
@@ -65,10 +66,11 @@ def test_interleaved_tools_reset_repeat_streak():
 
 
 def test_record_counts_per_tool():
+    """record 只记分布，总数由 check 预占（避免并行超发）。"""
     b = _budget(deadline_s=99)
-    b.record("search_memories")
-    b.record("search_memories")
-    b.record("save_memory")
+    for i, t in enumerate(("search_memories", "search_memories", "save_memory")):
+        assert b.check(t, {"i": i}) == ""
+        b.record(t)
     assert b.tool_dist == {"search_memories": 2, "save_memory": 1}
     assert b.tool_calls == 3
 
@@ -163,3 +165,29 @@ def test_same_tool_total_cap_catches_arg_variation():
         b.record("get_recent_memories")
     reason = b.check("get_recent_memories", {"days": 365})
     assert reason and "已经调了 3 次" in reason
+
+
+def test_parallel_checks_cannot_overshoot_cap():
+    """审计反例：上限 2、6 个线程同时 check —— 原来全放行，现在只放 2 个。
+
+    check 与 record 之间不是原子的；把"记账"挪进 check（预占）才守得住。
+    """
+    import threading
+
+    b = rb.RunBudget(deadline_s=99, max_tool_calls=2, reserve_ratio=0,
+                     max_per_tool=9, enforce=True)
+    allowed, lock = [], threading.Lock()
+
+    def worker(i):
+        r = b.check("search_memories", {"i": i})
+        if r == "":
+            with lock:
+                allowed.append(i)
+        b.record("search_memories")
+
+    ts = [threading.Thread(target=worker, args=(i,)) for i in range(6)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert len(allowed) == 2, f"应只放行 2 个，实际 {len(allowed)}"

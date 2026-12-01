@@ -266,8 +266,14 @@ class OutputValidator:
     #: 说"永久/找不回来"的词；说"还能找回"的词
     _IRREVERSIBLE = ("永久", "找不回来", "不可恢复", "彻底删除", "恢复不了")
     _REVERSIBLE = ("30 天", "30天", "还能找回", "可以找回", "能找回来", "能恢复")
-    #: 定语例外：这三个字后面接"的/那/这"，是在指代旧事，不是本轮声明
-    _ATTRIBUTIVE = ("的", "那", "这")
+    #: 定语例外：这三个字后面接"的/那/这/了"，是在指代旧事，不是本轮声明
+    _ATTRIBUTIVE = ("的", "那", "这", "了")
+    #: 删除声明：只认"（我/已经/刚刚）……删了/删掉/删除"，
+    #: 且后面**不能**跟"的/那/这/了"（「已经删掉的那条」「已经删了的」是引用旧事）
+    _DELETE_CLAIM = re.compile(
+        r"(?:我|已经|刚刚|刚|刚才)?\s*(?:把它|那条|这条|那条记忆|那篇)?\s*"
+        r"(?:删掉|删除|删)了(?!\s*(?:的|那|这))"
+    )
 
     def _this_turn_tool_calls(self, messages: list[AnyMessage]) -> list[str]:
         """本轮调用过的工具名。
@@ -317,11 +323,12 @@ class OutputValidator:
             return ""
 
         # ① 声明"删掉了"，但本轮根本没调删除工具
+        # 2026-12-02 修：原来用 `find("已经删")` + 看后一个字。像「已经删掉的那条」
+        # 会被后者命中（"掉"不在定语集合里）⇒ 把**引用旧事**判成本轮声明。
+        # 现在用一条锚定正则 + 负向先行断言，且只在"没调删除工具"时才判。
         if not any(t in self._DELETE_TOOLS for t in self._this_turn_tool_calls(messages)):
-            for word in ("删掉了", "已经删"):
-                idx = reply.find(word)
-                if idx >= 0 and reply[idx + len(word): idx + len(word) + 1] not in self._ATTRIBUTIVE:
-                    return "回复说“删掉了”，但这一轮没有调用删除工具：先真删，再说话"
+            if self._DELETE_CLAIM.search(reply):
+                return "回复说“删掉了”，但这一轮没有调用删除工具：先真删，再说话"
 
         payloads = self._delete_payloads(messages)
         if not payloads:
@@ -361,8 +368,12 @@ class OutputValidator:
                 if "[校验反馈]" in str(getattr(m, "content", "")):
                     continue
                 break
-            if getattr(m, "type", "") == "tool" and any(
-                k in str(getattr(m, "content", "")) for k in self._FAILURE_MARKS
+            # 2026-12-02 修：中间件会把失败 ToolMessage 的正文**替换**成四类话术，
+            # 而话术里不含文本标记 ⇒ 只看正文的话这条规则永不触发（审计 A5）。
+            # 改为优先读 additional_kwargs 上的结构化标记，文本标记仅兼容旧数据。
+            if getattr(m, "type", "") == "tool" and (
+                bool((getattr(m, "additional_kwargs", None) or {}).get("tool_failed"))
+                or any(k in str(getattr(m, "content", "")) for k in self._FAILURE_MARKS)
             ):
                 name = str(getattr(m, "name", "") or "工具")
                 return f"{name} 这一轮没成功，回复却说完成了：如实说没成，别报成功"
@@ -989,10 +1000,20 @@ def tool_call_distribution(messages: list) -> dict[str, int]:
     是 27s 延迟的主因。光看总数不知道是哪个工具在循环，必须按名字拆开。
     """
     answered = _tool_call_ids_answered(messages)
+    # tool_call_id → 工具名：拦截/失败的 ToolMessage 往往没有 name 字段，
+    # 只能从对应 AIMessage.tool_calls 回填（审计 P2-7）
+    id2name: dict[str, str] = {}
+    for _cid, _name in _iter_proposed_calls(messages):
+        if _cid and isinstance(_name, str):
+            id2name[_cid] = _name
     dist: dict[str, int] = {}
     for m in messages or []:
         name = getattr(m, "name", None)
-        if getattr(m, "type", "") == "tool" and isinstance(name, str):
+        if getattr(m, "type", "") == "tool":
+            if not isinstance(name, str) or not name:
+                cid = str(getattr(m, "tool_call_id", "") or "")
+                name = id2name.get(cid)
+        if getattr(m, "type", "") == "tool" and isinstance(name, str) and name:
             dist[name] = dist.get(name, 0) + 1
     # 只补算"提议了但没有结果"的，避免同一次调用被数两遍
     for cid, tc_name in _iter_proposed_calls(messages):

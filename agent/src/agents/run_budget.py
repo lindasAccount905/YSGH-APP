@@ -71,6 +71,8 @@ class RunBudget:
     max_destructive: int = 3
     #: 结果哈希 → 出现次数。换参数却拿到同样结果 = 近似循环
     result_hashes: dict[str, int] = field(default_factory=dict)
+    #: 被判定"别再重复"的具体签名。**只拦这一个**，不连坐其它工具
+    blocked_signature: str = ""
     tool_calls: int = 0
     repeat_streak: int = 0
     last_signature: str = ""
@@ -137,6 +139,12 @@ class RunBudget:
                 return self.stop_reason
 
         sig = signature(tool, args)
+        if sig and sig == self.blocked_signature:
+            # 只挡这一个签名：用户可能还要用别的工具（比如先把结果存下来）
+            return (
+                f"这个调用（{tool}）刚才已经重复过，结果不会变。"
+                f"换别的做法，或者用别的工具；都没有就把现在的结果告诉他。"
+            )
         with self._lock:                       # type: ignore[attr-defined]
             if sig == self.last_signature:
                 self.repeat_streak += 1
@@ -145,12 +153,20 @@ class RunBudget:
                 self.repeat_streak = 1
             streak = self.repeat_streak
         if streak > self.max_repeat:
-            self.stop_reason = (
-                f"你已经用同样的参数调过 {tool} {self.max_repeat} 次了，结果不会变。"
-                f"换个做法，或者直接告诉他这次没成。"
-            )
-            if self.enforce:      # 影子模式同样不拦（与其它分支一致）
-                return self.stop_reason
+            # 不设全局 stop_reason：那会把**其它工具**一起锁死（审计 B1 场景 1）。
+            # 只记这个签名，下一次同签名调用被挡；别的工具照常可用。
+            if self.enforce:
+                self.blocked_signature = sig
+                self.stop_reason = f"同签名重复：{tool}"
+                return (
+                    f"你已经用同样的参数调过 {tool} {self.max_repeat} 次了，结果不会变。"
+                    f"换别的做法，或者用别的工具；都不行就把现在的结果告诉他。"
+                )
+            self.stop_reason = f"同签名重复（影子）：{tool}"
+            return ""
+
+        # 放行：先占名额再返回（并行调用才不会一起冲过上限）
+        self._reserve()
         return ""
 
     #: 有后果的工具：单独限次（业界：发邮件/下单/删文件 每次任务 ≤3）
@@ -167,17 +183,30 @@ class RunBudget:
             self.result_hashes[h] = self.result_hashes.get(h, 0) + 1
             n = self.result_hashes[h]
         if n >= 3:
-            self.stop_reason = (
+            # 同样不设全局 stop_reason（否则别的工具也被连坐）
+            self.stop_reason = f"结果重复：{tool}"
+            if not self.enforce:
+                self.stop_reason = f"结果重复（影子）：{tool}"
+                return ""
+            return (
                 f"{tool} 换了参数但拿到的结果一样（已经 {n} 次），再调也是这个。"
-                f"用已有信息回答，或者告诉他没找到。"
+                f"用已有结果回答，或者告诉他没找到。"
             )
-            return self.stop_reason if self.enforce else ""
         return ""
 
-    def record(self, tool: str) -> None:
-        """执行之后调用（无论成功失败）。"""
+    def _reserve(self) -> None:
+        """放行时立刻占掉一个名额（在锁内）。
+
+        为什么不在 record 里计数：并行工具调用会同时通过 check，
+        之后再各自 record —— 上限 2 的情况下实测能放行 6 个（审计 P2-8）。
+        预占之后，"通过"与"计数"是同一个原子动作。
+        """
         with self._lock:                       # type: ignore[attr-defined]
             self.tool_calls += 1
+
+    def record(self, tool: str) -> None:
+        """执行之后调用：只记分布，不再加总数（总数已在 check 里预占）。"""
+        with self._lock:                       # type: ignore[attr-defined]
             self.tool_dist[tool] = self.tool_dist.get(tool, 0) + 1
 
     def record_failure(self, kind: str) -> None:
@@ -191,7 +220,10 @@ class RunBudget:
             "tool_calls": self.tool_calls,
             "elapsed_ms": int(self.elapsed() * 1000),
             "repeat_streak": self.repeat_streak,
-            "stopped": self.stop_reason[:60],
+            # 影子模式下 stop_reason 也会被记（用于对比），所以必须区分
+            # "真的拦了" 与 "本该拦但只记录"（审计 P2-8）
+            "stopped": self.stop_reason[:60] if self.enforce else "",
+            "would_stop": self.stop_reason[:60] if not self.enforce else "",
             "tool_dist": dict(self.tool_dist),
             "failures": dict(self.failures),
         }

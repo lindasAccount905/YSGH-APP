@@ -27,6 +27,14 @@ from yishu.observability import log_event
 
 logger = logging.getLogger("yishu.agent.resilience")
 
+#: 读类工具：结果可重新获取，因此**可以**自动重试；写类一律不重试（副作用）
+READ_TOOLS = frozenset({
+    "search_memories", "get_recent_memories", "get_memory_stats",
+    "search_knowledge_collections", "get_knowledge_summary", "search_favorites",
+    "list_recent_events", "list_persons", "find_file", "fetch_url_content",
+    "export_knowledge_collections",
+})
+
 #: 最多额外重试几次（总尝试 = 1 + 2）
 MAX_RETRY = 2
 #: 退避基数与上限（秒）。0.2 → 0.4 →（封顶 1.0）

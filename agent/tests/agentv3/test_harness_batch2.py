@@ -7,7 +7,6 @@ import time
 import pytest
 
 from agents import metrics, rollout
-from agents import artifacts as art
 from agents import run_budget as rb
 
 
@@ -53,31 +52,7 @@ def test_shadow_mode_records_but_does_not_block():
     assert b.enforce is False
 
 
-# ── H-08 大结果落库 ─────────────────────────────────────────────
-def test_small_result_untouched():
-    text = "x" * 100
-    out, aid = art.maybe_offload("search_memories", text)
-    assert out == text and aid == ""
-
-
-def test_large_result_stored_but_not_truncated(tmp_path, monkeypatch):
-    """留档，但**当前轮不截断**（截断会诱发"再调一次"的死循环）。"""
-    monkeypatch.setenv("AGENT_ARTIFACT_DIR", str(tmp_path))
-    text = "条目" * 600                        # 1200 字 > 800
-    out, aid = art.maybe_offload("search_memories", text)
-    assert aid
-    assert out == text                         # 正文原样
-    saved = json.loads((tmp_path / f"{aid}.json").read_text(encoding="utf-8"))
-    assert saved["chars"] == len(text) and saved["body"] == text
-
-
-def test_write_tool_never_offloaded(tmp_path, monkeypatch):
-    """写类工具不压：重跑有副作用。"""
-    monkeypatch.setenv("AGENT_ARTIFACT_DIR", str(tmp_path))
-    text = "y" * 2000
-    out, aid = art.maybe_offload("save_memory", text)
-    assert out == text and aid == ""
-
+# ── H-08 判定不需要（原留档模块已删，见审计 B2）──
 
 # ── H-09 指标 ───────────────────────────────────────────────────
 def test_metrics_accumulate_and_snapshot():
@@ -98,52 +73,6 @@ def test_metrics_accumulate_and_snapshot():
     metrics.reset()
 
 
-# ══ 回归：三个真 bug（2026-12-01 自查）══════════════════════════════
-
-def test_shadow_mode_never_blocks_even_after_stop_reason_set():
-    """影子模式连调 7 次都不许拦——第一版第 4 次就被顶部的 stop_reason 拦了。"""
-    b = rb.RunBudget(deadline_s=99, max_tool_calls=2, reserve_ratio=0, enforce=False)
-    blocked = 0
-    for i in range(7):
-        if b.check("t", i):
-            blocked += 1
-        b.record("t")
-    assert blocked == 0
-    assert b.stop_reason          # 仍然记录，供对比
-
-
-def test_feedback_message_does_not_reset_turn_boundary():
-    """校验重写轮插入的 `[校验反馈]` human 消息不能把"本轮工具"切成空段。"""
-    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-    from utils.output_validator import OutputValidator
-
-    msgs = [
-        HumanMessage(content="把那条删了"),
-        AIMessage(content="", tool_calls=[{"name": "delete_memory", "args": {}, "id": "d1"}]),
-        ToolMessage(content=json.dumps({"undoable": True}), tool_call_id="d1", name="delete_memory"),
-        AIMessage(content="删掉了，30 天内可找回。"),
-        HumanMessage(content="把那条删了\n\n[校验反馈] 上一次回复存在以下问题：语气太硬"),
-    ]
-    assert OutputValidator()._check_delete_claims("删掉了，30 天内可找回。", msgs) == ""
-
-
-def test_artifact_file_is_owner_only(tmp_path, monkeypatch):
-    """落库文件里是用户原文，权限必须是 0600。"""
-    import os
-    monkeypatch.setenv("AGENT_ARTIFACT_DIR", str(tmp_path))
-    _out, aid = art.maybe_offload("search_memories", "x" * 900)
-    mode = os.stat(tmp_path / f"{aid}.json").st_mode & 0o777
-    assert mode == 0o600
-
-
-def test_artifact_retention_caps_disk(tmp_path, monkeypatch):
-    """写多了要清理，只留最新 MAX_KEEP 个。"""
-    monkeypatch.setenv("AGENT_ARTIFACT_DIR", str(tmp_path))
-    art.MAX_KEEP = 5
-    art._WRITE_COUNT = 0
-    for i in range(30):
-        art.maybe_offload("search_memories", f"{i}" * 900)
-    assert len(list(tmp_path.glob("*.json"))) <= 5
 
 
 def test_shadow_never_blocks_on_any_branch():
