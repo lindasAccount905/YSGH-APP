@@ -152,3 +152,27 @@ def test_recap_marker_in_previous_sentence_still_counts():
     )
     passed, issues = _v().validate(reply, msgs)
     assert passed, issues
+
+
+def test_failure_claim_is_bound_to_the_right_tool():
+    """失败的检索不该把"记下了"判成假话；失败的保存才该判。"""
+    from langchain_core.messages import ToolMessage
+
+    def msgs(tool_name: str):
+        return [
+            HumanMessage(content="记一下今天很累"),
+            AIMessage(content="", tool_calls=[{"name": tool_name, "args": {}, "id": "c1"}]),
+            ToolMessage(
+                content="[工具失败] kind=transient", tool_call_id="c1",
+                name=tool_name, status="error",
+                additional_kwargs={"tool_failed": True, "failure_kind": "transient"},
+            ),
+        ]
+
+    # 句首报完成态会先被第 7 项拦（那是另一条规则），这里把完成词放在句中，
+    # 只测第 9 项"失败却报完成"的**工具绑定**。
+    passed, _ = _v().validate("今天很累，我记下了。", msgs("search_memories"))
+    assert passed, "检索失败与'记下了'无关，不该判违规"
+
+    passed, issues = _v().validate("今天很累，我记下了。", msgs("save_memory"))
+    assert not passed and "没成功" in issues

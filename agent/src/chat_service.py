@@ -112,6 +112,18 @@ def _model_name() -> str:
         return ""
 
 
+_SEARCH_TOOLS = ("search_memories", "search_knowledge_collections", "search_favorites")
+
+
+def _search_calls(diag: dict) -> int:
+    """本轮"检索类"工具调了几次（H-09 的二次检索率 = 同一轮 ≥2 次）。"""
+    dist = (diag or {}).get("tool_dist") or {}
+    try:
+        return sum(int(dist.get(name) or 0) for name in _SEARCH_TOOLS)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _ctx_assembly_chars() -> str:
     """本轮装配出的 system prompt 总字数（由 prompt_layers 写入）。"""
     try:
@@ -757,6 +769,8 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
             # H-04：一轮能还原——用的哪个模型、装配出的 prompt 是哪一版
             model=_model_name(),
             assembly_fp=_ctx_prompt_fp(),
+            model_calls=(diag.get("budget") or {}).get("model_calls"),
+            wrapup=(diag.get("budget") or {}).get("wrapup"),
             budget=(diag.get("budget") or {}),
         )
         # H-09：一轮一行指标（进程内累计，/metrics 可读）
@@ -776,6 +790,10 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
                 tokens_out=int(_usage.get("tokens_out") or 0),
                 cost_usd=float(_budget.get("cost_usd") or 0.0),
                 cost_known=bool(_budget.get("cost_known")),
+                would_stop=str(_budget.get("would_stop") or ""),
+                search_calls=_search_calls(diag),
+                model_calls=int(_budget.get("model_calls") or 0),
+                wrapup=bool(_budget.get("wrapup")),
             )
         except Exception:  # noqa: BLE001 —— 指标不能打断对话
             pass
@@ -946,6 +964,10 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                             tokens_out=int(_us.get("tokens_out") or 0),
                             cost_usd=float(_bd.get("cost_usd") or 0.0),
                             cost_known=bool(_bd.get("cost_known")),
+                            would_stop=str(_bd.get("would_stop") or ""),
+                            search_calls=_search_calls(payload.get("_diag") or {}),
+                            model_calls=int(_bd.get("model_calls") or 0),
+                            wrapup=bool(_bd.get("wrapup")),
                         )
                     except Exception:  # noqa: BLE001
                         pass
@@ -963,6 +985,13 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                         tool_calls=diag.get("tool_calls"),
                         validator_status=diag.get("status"),
                         agent_ms=diag.get("agent_ms"),
+                        # H-04：流式与同步两条路径的 trace 必须同一套字段，
+                        # 否则"生产走流式时 trace 少一半"（审计 P1-6 的同类问题）。
+                        model=_model_name(),
+                        assembly_fp=_ctx_prompt_fp(),
+                        usage=diag.get("usage"),
+                        model_calls=(diag.get("budget") or {}).get("model_calls"),
+                        wrapup=(diag.get("budget") or {}).get("wrapup"),
                     )
                     meta = payload.get("_meta") if isinstance(payload, dict) else None
                     yield _sse(

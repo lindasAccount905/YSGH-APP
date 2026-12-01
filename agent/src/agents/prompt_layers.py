@@ -200,6 +200,34 @@ def _clip_with_marker(text: str, limit: int) -> str:
     return text[: limit - len(_TRUNCATION_MARKER)] + _TRUNCATION_MARKER
 
 
+def _count_clip(block: str, before: int, after: int) -> None:
+    """把"块被裁"记进进程指标（H-09 的压缩次数/倍率）。失败不影响装配。"""
+    try:
+        from agents import metrics
+
+        metrics.observe_prompt_clip(block, before, after)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _memory_refs(snapshot: Any) -> str:
+    """本轮注入的记忆指纹：`<sha1 前 8 位>@<日期>`，逗号分隔，最多 5 条。"""
+    snap = _as_mapping(snapshot)
+    recent = snap.get("recent") or []
+    if not isinstance(recent, (list, tuple)):
+        return ""
+    refs: list[str] = []
+    for item in recent[:5]:
+        record = _as_mapping(item)
+        text = str(record.get("text") or "").strip()
+        if not text:
+            continue
+        digest = hashlib.sha1(text.encode("utf-8", "ignore")).hexdigest()[:8]
+        when = str(record.get("valid_from") or "")[:10]
+        refs.append(f"{digest}@{when}" if when else digest)
+    return ",".join(refs)[:200]
+
+
 class PromptAssembler:
     """按注册表顺序把静态基座与每请求动态字段拼成一份 system prompt。"""
 
@@ -372,6 +400,9 @@ class PromptAssembler:
             blocks=",".join(block.name for block, _ in rendered)[:300],
             sizes=sizes,
             chars=len(prompt),
+            # H-04「上下文来源」：本轮注入了哪几条记忆。只记**短哈希 + 日期**，
+            # 不记原文（隐私纪律）。要核对时拿哈希去库里比对即可，不必落文本。
+            mem_refs=_memory_refs(ctx.memory_snapshot),
         )
         # 同一轮里 chat_done 也要带这个指纹：把 fp 放回请求上下文（不改函数签名）。
         try:
@@ -403,8 +434,11 @@ class PromptAssembler:
                 f"prompt 块 {block.name} 溢出：{len(text)} > {limit}，策略 fail"
             )
         if block.overflow == "omit":
+            _count_clip(block.name, len(text), 0)
             return ""
-        return _clip_with_marker(text, limit)
+        clipped = _clip_with_marker(text, limit)
+        _count_clip(block.name, len(text), len(clipped))
+        return clipped
 
     def _assert_total_budget(
         self, prompt: str, rendered: list[tuple[PromptBlock, str]]

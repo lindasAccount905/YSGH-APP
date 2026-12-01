@@ -37,14 +37,20 @@ READ_TOOLS = frozenset({
 
 #: 最多额外重试几次（总尝试 = 1 + 2）
 MAX_RETRY = 2
-#: 退避基数与上限（秒）。0.2 → 0.4 →（封顶 1.0）
+#: 退避基数与上限（秒）。0.2 → 0.4 →（封顶 2.0）
 BASE_DELAY = 0.2
-MAX_DELAY = 1.0
+MAX_DELAY = 2.0
+#: 服务端 Retry-After 的真实上限（秒）。超过它**不睡、直接放弃重试**：
+#: 睡 30 秒等于把单轮 60 秒预算烧掉一半，用户只会看到一个迟到的失败。
+MAX_RETRY_AFTER = 30.0
+#: 单次退避最多睡多久；超过就不重试（把"要等多久"如实告诉模型）
+MAX_SLEEP = 2.0
 #: 熔断：同一工具连续失败多少次后打开、打开多久（秒）
 BREAK_AFTER = 3
 BREAK_SECONDS = 60.0
 
-_OPEN: dict[str, tuple[float, int]] = {}   # tool → (open_until, consecutive_failures)
+#: 熔断状态：key（用户:工具）→ [open_until, 连续失败数, 是否正在半开探测]
+_OPEN: dict[str, list] = {}
 
 _RETRY_AFTER = re.compile(r"retry[-_ ]after[^0-9]{0,8}(\d{1,3})", re.I)
 
@@ -54,7 +60,7 @@ def _retry_after_seconds(text: str) -> float | None:
     if not m:
         return None
     try:
-        return min(float(m.group(1)), MAX_DELAY)
+        return min(float(m.group(1)), MAX_RETRY_AFTER)
     except ValueError:
         return None
 
@@ -68,23 +74,57 @@ def backoff_delay(attempt: int, retry_after: str = "") -> float:
     return random.uniform(0.0, ceiling)      # full jitter：AWS 推荐的最简形式
 
 
+def _key(tool: str) -> str:
+    """熔断键 = 用户 + 工具。
+
+    2026-12-02 修：原来只用工具名做键 ⇒ 一个用户的数据库错误会把**所有用户**
+    的同一个工具一起熔断（多人共用进程）。Keying by user is the minimum.
+    """
+    try:
+        from agents.run_budget import _current_user
+
+        return f"{_current_user()}:{tool}"
+    except Exception:  # noqa: BLE001
+        return tool
+
+
 def circuit_open(tool: str) -> bool:
-    item = _OPEN.get(tool)
-    return bool(item and time.monotonic() < item[0])
+    """是否处于打开态。过了冷却期则放行**一次**探测（half-open）。"""
+    key = _key(tool)
+    item = _OPEN.get(key)
+    if not item:
+        return False
+    open_until, fails, probing = item
+    now = time.monotonic()
+    if now < open_until:
+        return True
+    if probing:
+        # 已经有一个探测在飞：别把整个后端再打一遍
+        return True
+    item[2] = True          # 放行这一次，让调用方去试探
+    log_event("tool_circuit_half_open", level=logging.INFO, tool=tool, fails=fails)
+    return False
 
 
-def note_failure(tool: str) -> None:
-    _, fails = _OPEN.get(tool, (0.0, 0))
-    fails += 1
-    if fails >= BREAK_AFTER:
-        _OPEN[tool] = (time.monotonic() + BREAK_SECONDS, fails)
+def note_failure(tool: str, kind: str = "transient") -> None:
+    """记一次失败。只有**瞬时类**才计入熔断：403/422 重试一万次也没用。"""
+    if kind != "transient":
+        return
+    key = _key(tool)
+    item = _OPEN.get(key)
+    if not item:
+        item = [0.0, 0, False]
+    fails = item[1] + 1
+    if item[2] or fails >= BREAK_AFTER:
+        # 半开探测失败 → 立刻重新打开，冷却时间重新计
+        _OPEN[key] = [time.monotonic() + BREAK_SECONDS, fails, False]
         log_event("tool_circuit_open", level=logging.WARNING, tool=tool, fails=fails)
     else:
-        _OPEN[tool] = (0.0, fails)
+        _OPEN[key] = [0.0, fails, False]
 
 
 def note_success(tool: str) -> None:
-    _OPEN.pop(tool, None)
+    _OPEN.pop(_key(tool), None)
 
 
 def reset() -> None:
@@ -92,7 +132,31 @@ def reset() -> None:
     _OPEN.clear()
 
 
-def call(tool: str, handler, request, *, retryable: bool):
+def _invoke(handler, request, timeout_s: float | None):
+    """执行一次 handler；给了 timeout_s 就**硬等这么久**（线程无法强杀，只能不再等）。"""
+    if not timeout_s or timeout_s <= 0:
+        return handler(request), False
+    import concurrent.futures
+    import contextvars
+
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    # ⚠️ 线程池**不继承 ContextVar**：直接 submit 会让工具在"没有 user_id"的
+    # 上下文里跑（实测 save_memory 全部 PermissionError、记忆一条没存）。
+    # 必须把当前上下文复制进工作线程——与 LangGraph 线程池那个坑同源。
+    ctx = contextvars.copy_context()
+    future = pool.submit(ctx.run, handler, request)
+    try:
+        return future.result(timeout=timeout_s), False
+    except concurrent.futures.TimeoutError:
+        # 工具多半是 HTTP，client 自己有 timeout；这里只兜"完全没设超时"的工具
+        future.cancel()
+        pool.shutdown(wait=False, cancel_futures=True)
+        return None, True
+    finally:
+        pass
+
+
+def call(tool: str, handler, request, *, retryable: bool, timeout_s: float | None = None):
     """执行一次工具调用，必要时退避重试。
 
     `retryable` 由调用方按"读写"决定：**写操作一律 False**（副作用不能重放）。
@@ -106,11 +170,14 @@ def call(tool: str, handler, request, *, retryable: bool):
     while True:
         attempts += 1
         try:
-            result = handler(request)
+            result, timed_out = _invoke(handler, request, timeout_s)
         except Exception as exc:  # noqa: BLE001 —— 与中间件同口径：异常转失败
             last_err = f"{type(exc).__name__}: {exc}"
             result = None
         else:
+            if timed_out:
+                last_err = f"TimeoutError: {tool} exceeded {timeout_s:.1f}s"
+                result = None
             text = str(getattr(result, "content", result) or "")
             if "Error invoking tool" not in text and "操作遇到问题" not in text:
                 note_success(tool)
@@ -120,18 +187,24 @@ def call(tool: str, handler, request, *, retryable: bool):
         from agents.run_budget import FAIL_TRANSIENT, classify_failure
 
         kind = classify_failure(last_err or str(getattr(result, "content", "")))
-        can_retry = retryable and kind == FAIL_TRANSIENT and attempts <= MAX_RETRY
+        delay = backoff_delay(attempts, last_err or str(getattr(result, "content", "")))
+        # 服务端要求等太久（Retry-After 很大）⇒ 不睡、不重试：把"要等多久"交给模型转述，
+        # 睡 30 秒只会让用户在 60 秒预算里等来一个迟到失败。
+        too_long = delay > MAX_SLEEP
+        can_retry = (
+            retryable and kind == FAIL_TRANSIENT and attempts <= MAX_RETRY and not too_long
+        )
         if not can_retry:
-            note_failure(tool)
+            note_failure(tool, kind)
             log_event(
                 "tool_retry_give_up", level=logging.WARNING,
-                tool=tool, attempts=attempts, kind=kind, retryable=retryable,
+                tool=tool, attempts=attempts, kind=kind,
+                retryable=retryable, wait_hint_s=int(delay) if too_long else 0,
             )
             if result is None:
                 raise RuntimeError(last_err) from None
             return result, attempts, last_err
 
-        delay = backoff_delay(attempts, last_err or str(getattr(result, "content", "")))
         log_event(
             "tool_retry", level=logging.INFO,
             tool=tool, attempt=attempts, kind=kind, delay_ms=int(delay * 1000),

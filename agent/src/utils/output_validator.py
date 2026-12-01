@@ -476,6 +476,7 @@ class OutputValidator:
         if not any(w in reply for w in self._COMPLETION_WORDS) and not self._DELETE_CLAIM.search(reply):
             return ""
         # 只看本轮（末尾往前，遇到真正的用户消息即停；反馈消息跳过）
+        failed: list[str] = []
         for m in reversed(messages):
             if getattr(m, "type", "") == "human":
                 if "[校验反馈]" in str(getattr(m, "content", "")):
@@ -483,15 +484,42 @@ class OutputValidator:
                 break
             # 2026-12-02 修：中间件会把失败 ToolMessage 的正文**替换**成四类话术，
             # 而话术里不含文本标记 ⇒ 只看正文的话这条规则永不触发（审计 A5）。
-            # 改为优先读 additional_kwargs 上的结构化标记，文本标记仅兼容旧数据。
+            # 改为优先读结构化标记，文本标记仅兼容旧数据。
             if getattr(m, "type", "") == "tool" and (
                 getattr(m, "status", "") == "error"
                 or bool((getattr(m, "additional_kwargs", None) or {}).get("tool_failed"))
                 or any(k in str(getattr(m, "content", "")) for k in self._FAILURE_MARKS)
             ):
-                name = str(getattr(m, "name", "") or "工具")
-                return f"{name} 这一轮没成功，回复却说完成了：如实说没成，别报成功"
-        return ""
+                failed.append(str(getattr(m, "name", "") or "工具"))
+        if not failed:
+            return ""
+        # 2026-12-02（H-06 调研）：原来"任意工具失败 + 任意完成词"就算违规，
+        # 于是一条失败的空结果检索会让"记下了"被判假。现在把**声明绑定到工具**：
+        # 说"存好了"只和写记忆类工具对账；说"删掉了"只和删除类对账。
+        claimed = self._claim_targets(reply)
+        if claimed and not (set(failed) & claimed):
+            return ""
+        name = failed[0]
+        return f"{name} 这一轮没成功，回复却说完成了：如实说没成，别报成功"
+
+    #: 完成词 → 对应工具。没命中任何一类就不判（宁漏不错杀）。
+    _CLAIM_TOOLS: tuple[tuple[tuple[str, ...], frozenset[str]], ...] = (
+        (("存好了", "已存", "已经存"), frozenset({"save_memory", "save_knowledge_collection"})),
+        (("记下了",), frozenset({"save_memory", "record_person"})),
+        (("改好了", "改过来了"), frozenset({"update_memory_summary"})),
+        (("关联好了",), frozenset({"link_memory_to_collection"})),
+        (("导出好了",), frozenset({"export_knowledge_collections"})),
+    )
+
+    def _claim_targets(self, reply: str) -> set[str]:
+        """回复里"宣称完成"的那些动作，对应哪些工具。"""
+        targets: set[str] = set()
+        for words, tools in self._CLAIM_TOOLS:
+            if any(w in reply for w in words):
+                targets |= tools
+        if self._DELETE_CLAIM.search(reply):
+            targets |= set(self._DELETE_TOOLS)
+        return targets
 
     def _check_empathy(self, ai_reply: str, messages: list[AnyMessage] | None) -> str:
         """共情校验：拿不到用户原话就跳过；backend 不可用也跳过（不能因守护挂掉拦住回复）。
@@ -846,7 +874,6 @@ def run_agent_with_validation(
     """
     import time
 
-    from langchain_core.messages import HumanMessage
     from langgraph.errors import GraphRecursionError
 
     from yishu.observability import log_event, timed

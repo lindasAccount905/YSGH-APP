@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from langchain.agents import create_agent
-from langchain.agents.middleware import dynamic_prompt, wrap_tool_call
-from langchain_core.messages import AIMessage, AnyMessage, ToolMessage
+from langchain.agents.middleware import dynamic_prompt, wrap_model_call, wrap_tool_call
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import MessagesState
 from langgraph.graph.message import add_messages
 
@@ -53,13 +53,20 @@ from yishu.context import request_context
 # config.tools 仅作参考清单，运行时唯一真源是 _TOOL_LIST()；此处只读取 sp。
 LLM_CONFIG = "config/agent_llm_config.json"
 
-# 600 轮 = 1200 条消息（第 6 项 v6，用户 2026-11-26 拍板，非测算结论）。
+# 1200 条消息 ≈ 120 轮（每轮约 10 条；**不是 600 轮**，旧注释写错）。
 # 原 40 条是滑动窗口 add_messages(old,new)[-MAX_MESSAGES:]，不是压缩；模型
 # context_window=1,000,000，调大只为让"系统代发的隐藏消息 + 完整来龙去脉"进上下文。
 # ⚠️ 存量用户已被截掉的历史不可恢复；1200 条 checkpoint 序列化/PostgresSaver 锁持有
 # 成本本期只做了本地 mock state 基准（见 backend/tests/care/test_dispatcher.py 注释），
 # 未宣称生产性能结论——上线前仍需真机压测。
 MAX_MESSAGES = 1200
+
+#: 单次工具执行的硬上限（秒）。工具自己有 HTTP 超时（后端默认 6s），这里是
+#: 兜底：防止某个没设超时的工具把整轮预算吃光。业界口径是
+#: per-tool timeout ≤ 剩余 run deadline，且要给收尾留余量。
+TOOL_TIMEOUT_S = float(os.getenv("AGENT_TOOL_TIMEOUT_S", "20") or 20)
+#: 剩余预算低于这个值就不再执行新工具（只够说话了）
+MIN_TOOL_BUDGET_S = 2.0
 
 logger = logging.getLogger("yishu.agent.core")
 
@@ -95,7 +102,33 @@ def _windowed_messages(old, new):
     merged = add_messages(old, new)
     if len(merged) <= MAX_MESSAGES:
         return merged  # type: ignore[return-value]
-    dropped = len(merged) - MAX_MESSAGES
+
+    # 2026-12-02（对照业界后修）：原来直接 `[-MAX_MESSAGES:]`，可能把
+    # "assistant 发 tool_calls" 与 "tool 回执" 从中间切断，留下：
+    #   · 开头是孤儿 ToolMessage（没有对应 tool_call）
+    #   · 末尾悬空 tool_call（缺回执）
+    # 两种形状都会让下一次请求 400 或让模型误读。改法：**切在真正的用户消息边界**，
+    # 并在最前面放一条系统提示，让模型知道"更早的对话不在上下文里"。
+    start = len(merged) - MAX_MESSAGES
+    cut = start
+    for idx in range(start, len(merged)):
+        msg = merged[idx]
+        if isinstance(msg, HumanMessage) and "[校验反馈]" not in str(msg.content or ""):
+            cut = idx
+            break
+    kept = list(merged[cut:])
+    dropped = cut
+    kept.insert(
+        0,
+        SystemMessage(
+            content=(
+                "【系统】更早的对话已不在本轮上下文里（应用侧仍保留原文）。"
+                "不要假装记得没出现过的细节；需要就查。"
+            ),
+            id="context-truncation-marker",
+        ),
+    )
+    merged = kept
     now = time.monotonic()
     if now - _TRUNC_LOGGED_AT >= _TRUNC_LOG_INTERVAL_S:
         _TRUNC_LOGGED_AT = now
@@ -105,14 +138,74 @@ def _windowed_messages(old, new):
             "context_window_truncated",
             level=logging.WARNING,
             dropped=dropped,
-            kept=MAX_MESSAGES,
-            total=len(merged),
+            kept=len(merged),
+            total=len(merged) - 1 + dropped,  # -1 = 刚插入的截断提示
         )
-    return merged[-MAX_MESSAGES:]  # type: ignore[return-value]
+    try:
+        from agents import metrics as _metrics
+
+        _metrics.observe_truncation(dropped)
+    except Exception:  # noqa: BLE001 —— 指标不能打断对话
+        pass
+    return merged  # type: ignore[return-value]
 
 
 class AgentState(MessagesState):
     messages: Annotated[list[AnyMessage], _windowed_messages]
+
+
+def _business_failure_kind(text: str) -> str:
+    """HTTP 200 但业务失败：`success=false` 或 `status ∈ {rejected,error,failed}`。
+
+    2026-12-02（H-06 调研）：这类失败原来被当成"成功回执"，于是
+    "回复说存好了 + 工具其实拒绝了"这条链路**谁都发现不了**。
+    只认这三种明确形状，`status="empty"` 是正常空结果，不算失败。
+    """
+    blob = (text or "").strip()
+    if not blob.startswith("{"):
+        return ""
+    try:
+        data = json.loads(blob)
+    except (ValueError, TypeError):
+        return ""
+    if not isinstance(data, dict):
+        return ""
+    status = str(data.get("status") or "").strip().lower()
+    if data.get("success") is False or status in {"rejected", "error", "failed"}:
+        return run_budget.classify_failure(blob)
+    return ""
+
+
+@wrap_model_call
+def wrapup_when_budget_spent(request, handler):
+    """预算用尽 → 把这一轮切成"只说话、不许再调工具"的收尾轮。
+
+    为什么必须在这一层做（2026-12-02 对照业界）：
+      ① 墙钟只在工具执行前判是**假超时**——模型连续两次慢调用根本不经过工具层；
+         业界的 run-level deadline 要在模型调用边界也判一次。
+      ② 预算耗尽后模型仍会提议工具，全被中间件挡掉，白烧轮次；OpenAI/Anthropic
+         的对应做法是最后一次调用给 `tool_choice="none"`，让模型只能产出正文。
+         我们等价地用 LangChain 的 `ModelRequest.override(tool_choice="none")`。
+
+    影子模式（enforce=False）不改变行为，只记录，避免 A 组被悄悄降级。
+    """
+    budget = run_budget.current()
+    if budget is None:
+        return handler(request)
+    spent = budget.note_model_call()
+    if spent and budget.enforce:
+        if not budget.wrapup:
+            budget.wrapup = True
+            from yishu.observability import log_event
+
+            log_event(
+                "budget_wrapup",
+                level=logging.WARNING,
+                model_calls=budget.model_calls,
+                reason=budget.stop_reason[:60],
+            )
+        request = request.override(tool_choice="none")
+    return handler(request)
 
 
 @wrap_tool_call
@@ -154,9 +247,29 @@ def handle_tool_errors(request, handler):
         from agents.resilience import READ_TOOLS, CircuitOpen
         from agents.resilience import call as retry_call
 
+        # 工具级 deadline：run 剩余时间就是它的上界；不够 2 秒就别开新动作，
+        # 直接进入收尾（否则用户会等到一句迟到的失败）。
+        remaining = b.remaining_s() if b is not None else None
+        if b is not None and b.enforce and remaining is not None and remaining < MIN_TOOL_BUDGET_S:
+            b.stop_reason = (
+                f"时间只剩不到 {int(MIN_TOOL_BUDGET_S)} 秒了，别再调工具；"
+                f"用已有信息把话说完，没做完就直说。"
+            )
+            return ToolMessage(
+                content=b.stop_reason,
+                tool_call_id=request.tool_call["id"],
+                status="error",
+                additional_kwargs={"tool_failed": True, "failure_kind": run_budget.FAIL_TRANSIENT},
+                name=tool_name,
+            )
+        tool_timeout = TOOL_TIMEOUT_S
+        if remaining is not None:
+            tool_timeout = max(1.0, min(TOOL_TIMEOUT_S, remaining - 1.0))
         try:
             result, _attempts, _err = retry_call(
-                tool_name, handler, request, retryable=tool_name in READ_TOOLS
+                tool_name, handler, request,
+                retryable=tool_name in READ_TOOLS,
+                timeout_s=tool_timeout,
             )
         except CircuitOpen:
             from yishu.observability import log_event as _le
@@ -220,9 +333,12 @@ def handle_tool_errors(request, handler):
     # `ToolMessage.status="error"`，等价于 Anthropic 的 `is_error`），文本匹配只作
     # 旧数据兼容。原来只靠 `"Error invoking tool" in text` 猜，措辞一变就失明。
     _failure_flag = bool((getattr(result, "additional_kwargs", None) or {}).get("tool_failed"))
+    _content_text = str(getattr(result, "content", result) or "")
+    _biz_kind = "" if _failure_flag else _business_failure_kind(_content_text)
     is_error = (
         getattr(result, "status", "") == "error"
         or _failure_flag
+        or bool(_biz_kind)
         or "Error invoking tool" in result_text
         or "[工具失败]" in result_text
         or "操作遇到问题" in result_text
@@ -238,7 +354,7 @@ def handle_tool_errors(request, handler):
     # 收到同一句话，模型只能瞎试，用户听到的永远是"服务不可用"。
     failure_kind = ""
     if is_error:
-        failure_kind = run_budget.classify_failure(result_text)
+        failure_kind = _biz_kind or run_budget.classify_failure(result_text)
         if b is not None:
             b.record_failure(failure_kind)
         metrics.observe_failure(failure_kind)
@@ -456,7 +572,7 @@ def build_agent(ctx=None):
         model=llm,
         system_prompt=cfg.get("sp"),
         tools=[*tools, read_skill],  # skill 读取工具不入 _TOOL_LIST / parity
-        middleware=[handle_tool_errors, inject_turn_context],
+        middleware=[wrapup_when_budget_spent, handle_tool_errors, inject_turn_context],
         checkpointer=get_memory_saver(),
         state_schema=AgentState,
     )
@@ -517,7 +633,7 @@ def build_agent_no_tools(ctx=None):
         tools=[],  # 关键：无工具（重试轮连 read_skill 也不给）
         # 重试轮无工具（连 read_skill 也不给），技能目录也不再额外注入；
         # PromptAssembler 的 skill_catalog 层仍按 ctx 渲染，调用方不传就不出现。
-        middleware=[handle_tool_errors, inject_turn_context],
+        middleware=[wrapup_when_budget_spent, handle_tool_errors, inject_turn_context],
         checkpointer=get_memory_saver(),
         state_schema=AgentState,
     )
@@ -590,13 +706,21 @@ def _prepare_run(user_id: str, ctx):
     # 2026-10-04 修正：原先硬编码 `thread_id=user_id`，**完全忽略 ctx.run_id**，
     # 导致 HTTP 层算出的 thread_id 形同虚设（同一用户不同会话会并成一条）。
     thread_id = (getattr(ctx, "run_id", None) or user_id).strip()
-    # recursion_limit：LangGraph 默认 25 步，在「LLM 反复调同一工具」时等于
-    # 让用户干等 30~60 秒才失败。降到 10 让它**快速失败**并留下日志，
-    # 而不是让用户盯着转圈。可用环境变量按场景调高。
+    # recursion_limit：LangGraph 数的是**图超步**，一次模型调用与一次工具执行各算一步。
+    # 2026-12-02 对照业界后修：原来固定 10，而 max_model_calls=6 的循环需要
+    # 2×6-1=11 步 ⇒ 预算还没触发，LangGraph 先把图掐了，六项终止全被跳过
+    # （用户看到的是 agent_recursion_exhausted，不是我们设计的收尾话术）。
+    # 现在按模型轮次上限推导，保证**预算先于框架兜底**生效。
     try:
-        recursion_limit = int(os.getenv("AGENT_RECURSION_LIMIT", "10"))
+        recursion_limit = int(os.getenv("AGENT_RECURSION_LIMIT", ""))
     except (TypeError, ValueError):
-        recursion_limit = 10
+        recursion_limit = 0
+    if recursion_limit <= 0:
+        try:
+            _model_cap = int(os.getenv("AGENT_MAX_MODEL_CALLS", "6"))
+        except (TypeError, ValueError):
+            _model_cap = 6
+        recursion_limit = max(8, 2 * _model_cap + 1)
     config = {
         "configurable": {"thread_id": thread_id},
         "recursion_limit": recursion_limit,

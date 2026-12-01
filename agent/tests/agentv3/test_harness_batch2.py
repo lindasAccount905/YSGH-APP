@@ -62,11 +62,12 @@ def test_metrics_accumulate_and_snapshot():
     metrics.observe_turn(prompt_chars=15000, history_msgs=40, tool_calls=4,
                          status="passed", stop_reason="时间过去大半了", variant="A")
     metrics.observe_failure("arg")
-    metrics.observe_artifact()
+    metrics.observe_prompt_clip("memory_snapshot", 900, 600)
     snap = metrics.snapshot()
     assert snap["turns"] == 2
     assert snap["stopped_turns"] == 1
-    assert snap["artifacts_offloaded"] == 1
+    assert snap["prompt_clips"] == 1
+    assert snap["prompt_clip_chars"] == 300
     assert snap["prompt_chars_max"] == 15000
     assert snap["distributions"]["variant"] == {"B": 1, "A": 1}
     assert snap["distributions"]["failure_kind"] == {"arg": 1}

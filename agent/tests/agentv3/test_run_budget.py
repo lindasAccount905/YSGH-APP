@@ -65,8 +65,8 @@ def test_interleaved_tools_reset_repeat_streak():
     assert b.check("a", 1) == ""
 
 
-def test_record_counts_per_tool():
-    """record 只记分布，总数由 check 预占（避免并行超发）。"""
+def test_distribution_is_reserved_at_check():
+    """分布也在 check 时预占：record 不再计数（并行才不会超发）。"""
     b = _budget(deadline_s=99)
     for i, t in enumerate(("search_memories", "search_memories", "save_memory")):
         assert b.check(t, {"i": i}) == ""
@@ -84,6 +84,9 @@ def test_record_counts_per_tool():
         ("missing required field", "", rb.FAIL_ARG),
         ("ReadTimeout timeout", "", rb.FAIL_TRANSIENT),
         ("503 unavailable", "", rb.FAIL_TRANSIENT),
+        ("Error: 404 not found", "", rb.FAIL_NOT_FOUND),
+        ("收藏 9 不存在", "", rb.FAIL_NOT_FOUND),
+        ("409 状态冲突：已存在", "", rb.FAIL_NOT_FOUND),
         ("KeyError 'foo'", "KeyError", rb.FAIL_UNKNOWN),
     ],
 )
@@ -94,8 +97,9 @@ def test_classify_failure(text, exc, kind):
 def test_failure_reply_tells_next_step_not_just_failed():
     """四类话术必须各不相同，且都说清"下一步做什么"。"""
     replies = {k: rb.failure_reply(k, "save_memory") for k in
-               (rb.FAIL_ARG, rb.FAIL_TRANSIENT, rb.FAIL_PERMISSION, rb.FAIL_UNKNOWN)}
-    assert len(set(replies.values())) == 4
+               (rb.FAIL_ARG, rb.FAIL_TRANSIENT, rb.FAIL_PERMISSION,
+                rb.FAIL_NOT_FOUND, rb.FAIL_UNKNOWN)}
+    assert len(set(replies.values())) == 5
     assert "改对再试" in replies[rb.FAIL_ARG]
     assert "稍后再试" in replies[rb.FAIL_TRANSIENT]
     assert "设置" in replies[rb.FAIL_PERMISSION]
@@ -250,3 +254,35 @@ def test_usage_counters_are_thread_safe():
     for t in ts:
         t.join()
     assert b.tokens_total == 1600
+
+
+def test_alternating_signatures_are_caught_as_oscillation():
+    """A→B→A→B→A：只看"连续同签名"永远抓不到；窗口计数要能停。"""
+    b = rb.RunBudget(deadline_s=99, max_repeat=2, reserve_ratio=0, enforce=True)
+    assert b.check("search_memories", {"q": "a"}) == ""
+    assert b.check("list_persons", {}) == ""
+    assert b.check("search_memories", {"q": "a"}) == ""
+    assert b.check("list_persons", {}) == ""
+    fifth = b.check("search_memories", {"q": "a"})
+    assert fifth and "同样的参数" in fifth
+
+
+def test_per_tool_reservation_blocks_parallel_overshoot():
+    """并行同工具：上限 2、6 个线程同时 check，只能放 2 个。"""
+    import threading
+
+    b = rb.RunBudget(deadline_s=99, max_tool_calls=99, max_per_tool=2,
+                     reserve_ratio=0, enforce=True)
+    allowed, lock = [], threading.Lock()
+
+    def worker(i):
+        if b.check("search_memories", {"i": i}) == "":
+            with lock:
+                allowed.append(i)
+
+    ts = [threading.Thread(target=worker, args=(i,)) for i in range(6)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert len(allowed) == 2, f"应只放行 2 个，实际 {len(allowed)}"

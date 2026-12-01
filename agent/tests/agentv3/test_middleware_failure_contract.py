@@ -140,3 +140,24 @@ def test_middleware_consults_budget_in_real_path():
     assert called["n"] == 0, "预算已满还执行了工具"
     assert "别再调" in str(msg.content)
     rb.reset()
+
+
+def test_business_failure_with_http_200_is_marked_as_failure():
+    """HTTP 200 + success=false 也是失败：否则"回复说存好了、工具其实拒绝了"没人发现。"""
+    from types import SimpleNamespace
+
+    request = SimpleNamespace(
+        tool_call={"id": "c1", "name": "save_memory", "args": {"content": "x"}}
+    )
+
+    def handler(_req):
+        return ToolMessage(
+            content='{"success": false, "status": "rejected", "message": "额度已满"}',
+            tool_call_id="c1",
+            name="save_memory",
+        )
+
+    msg = getattr(handle_tool_errors, "wrap_tool_call")(request, handler)
+    assert msg.status == "error"
+    assert (msg.additional_kwargs or {}).get("tool_failed") is True
+    assert "工具失败" in str(msg.content)

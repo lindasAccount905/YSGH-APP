@@ -13,21 +13,65 @@
 灰度期间 B 组**真正生效**、A 组只观测（shadow），这样能对比"拦了多少次、
 拦错了几次"，而不是拿两组不同的人盲比。
 
-回滚
-----
-把 `AGENT_ROLLOUT_PCT` 调回 0 就全量回 A 组，**不需要改代码、不需要重启**之外的任何操作。
+回滚（2026-12-02 对照业界后修）
+------------------------------
+两条路，**都不改代码**：
+  ① `AGENT_ROLLOUT_FILE`（默认 `config/rollout.json`，内容 `{"pct": 0}`）——
+     进程按文件 mtime 热加载，改文件即生效，**不用重启**，这是 5 分钟内可回滚的正路；
+  ② `AGENT_ROLLOUT_PCT` 环境变量——改它需要重启容器，只作为兜底/本地联调。
+优先级：文件 > 环境变量 > 100（全量 B）。
 """
 from __future__ import annotations
 
 import hashlib
+import json
+import logging
 import os
 
+logger = logging.getLogger("yishu.agent.rollout")
 
-def _pct() -> int:
+_CACHE: tuple[float, int] | None = None   # (mtime, pct)
+
+
+def reset_cache() -> None:
+    """测试/运维用：丢掉文件缓存，下一次读取重新 stat。"""
+    global _CACHE
+    _CACHE = None
+
+
+def _from_env() -> int:
     try:
         return max(0, min(100, int(os.getenv("AGENT_ROLLOUT_PCT", "100"))))
     except (TypeError, ValueError):
         return 100
+
+
+def _from_file() -> int | None:
+    """读灰度配置文件（热加载）。文件不存在/格式错 ⇒ None（回落环境变量）。"""
+    global _CACHE
+    path = os.getenv("AGENT_ROLLOUT_FILE", "config/rollout.json")
+    try:
+        mtime = os.stat(path).st_mtime_ns
+    except OSError:
+        return None
+    if _CACHE is not None and _CACHE[0] == mtime:
+        return _CACHE[1]
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        pct = max(0, min(100, int(data.get("pct", 100))))
+    except (OSError, ValueError, TypeError):
+        logger.warning("灰度文件不可解析，回落环境变量：%s", path)
+        return None
+    if _CACHE is None or _CACHE[1] != pct:
+        logger.warning("灰度比例热更新：%s%%（来源 %s）", pct, path)
+    _CACHE = (mtime, pct)
+    return pct
+
+
+def _pct() -> int:
+    from_file = _from_file()
+    return _from_env() if from_file is None else from_file
 
 
 def bucket_of(user_id: str) -> int:

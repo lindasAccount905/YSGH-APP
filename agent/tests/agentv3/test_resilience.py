@@ -23,9 +23,21 @@ def test_backoff_is_exponential_bounded_and_jittered():
     assert len(set(round(x, 4) for x in d1)) > 1   # 有抖动，不是定值
 
 
-def test_retry_after_is_honored_and_capped():
-    assert rs.backoff_delay(1, "429 Retry-After: 2") == 1.0     # 被 MAX_DELAY 封顶
+def test_retry_after_is_honored_not_truncated():
+    """服务端说等 2 秒就等 2 秒（旧实现按 1 秒封顶，等于没尊重）。"""
+    assert rs.backoff_delay(1, "429 Retry-After: 2") == 2.0
     assert rs.backoff_delay(1, "retry-after 0") == 0.0
+    assert rs.backoff_delay(1, "Retry-After: 600") == rs.MAX_RETRY_AFTER
+
+
+def test_long_retry_after_skips_retry_instead_of_sleeping(monkeypatch):
+    """要求等 60 秒时不睡（那会烧掉单轮预算），直接放弃并带出等待提示。"""
+    slept = {"n": 0}
+    monkeypatch.setattr(rs.time, "sleep", lambda s: slept.__setitem__("n", slept["n"] + 1))
+    h = _flaky(["Error invoking tool: 429 too many requests, retry-after: 60"])
+    result, attempts, _ = rs.call("search_memories", h, object(), retryable=True)
+    assert attempts == 1
+    assert slept["n"] == 0
 
 
 # ── 熔断 ────────────────────────────────────────────────────────
@@ -86,12 +98,16 @@ def test_write_tool_is_never_retried(monkeypatch):
 
 # ── 近似循环：换参数同结果 ──────────────────────────────────────
 def test_same_result_with_different_args_stops():
+    """结果重复是**软拦截**：只封这个工具，不写全局 stop_reason（否则连坐别的工具）。"""
     b = rb.RunBudget(deadline_s=99, enforce=True)
     same = '{"items":[]}'
     assert b.record_result("search_memories", same) == ""
     assert b.record_result("search_memories", same) == ""
     assert b.record_result("search_memories", same) != ""
-    assert "结果重复" in b.stop_reason
+    assert "search_memories" in b.blocked_tools
+    assert b.stop_reason == ""
+    assert "结果一样" in b.check("search_memories", {"q": "x"})
+    assert b.check("list_persons", {}) == ""
 
 
 # ── 破坏性工具单独限次 ─────────────────────────────────────────
@@ -102,3 +118,25 @@ def test_destructive_tool_has_its_own_cap():
         assert b.check("delete_memory", {"id": i}) == ""
         b.record("delete_memory")
     assert "有后果" in b.check("delete_memory", {"id": 3})
+
+
+def test_timeout_wrapper_preserves_request_context():
+    """线程池不继承 ContextVar：包超时后必须把上下文带进去。
+
+    实测反例：不加 copy_context，save_memory 在工具线程里拿不到 user_id，
+    整轮记忆一条都没写（2026-12-02 e2e 15/20 的直接原因）。
+    """
+    from types import SimpleNamespace
+
+    from yishu.context import request_context
+
+    token = request_context.set(SimpleNamespace(user_id="u-1"))
+    try:
+        def handler(_req):
+            return ("ok", request_context.get().user_id)
+
+        result, timed_out = rs._invoke(handler, None, 2.0)
+        assert timed_out is False
+        assert result == ("ok", "u-1")
+    finally:
+        request_context.reset(token)
