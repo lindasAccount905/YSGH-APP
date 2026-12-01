@@ -6,7 +6,7 @@
 **最后更新**：2026-12-02
 **分支**：`develop` ｜ **HEAD**：`20a6915`（以 `git rev-parse HEAD` 为准）
 **工作树**：干净
-**远端**：`origin/develop` 是 `develop` 的**祖先**（**无分叉**），本地领先 18 个提交，可直接 `git push`
+**远端**：`origin/develop` 是 `develop` 的**祖先**（**无分叉**），本地领先 10 个提交，可直接 `git push`
 
 ---
 
@@ -20,8 +20,10 @@
 - 工具超时的线程池丢了 ContextVar ⇒ 工具拿不到 user_id（e2e 15/20 真因），改 copy_context。
 - 熔断补半开、按"用户:工具"隔离、只计瞬时；失败分类补 not_found，状态码优先。
 - H-10 灰度改文件热加载（改文件即生效，不重启）；H-09 补压缩/截断/分组×结果。
-- 验收：agentv3 341 passed；真入口 20/20、18/18 工具、7/7 技能；对照表见
+- 验收：agentv3 343 passed；真入口 20/20、18/18 工具、7/7 技能；对照表见
   `docs/任务书/03-逐项业界对照.md`。
+- 收尾三件：剩余预算绑成模型调用超时；`AGENT_PROMPT_FILE` prompt 热加载（改文件即回滚）；
+  `scripts/agent_slo_check.py` 体检探针（拉 /metrics、判红、exit 1）。
 
 **2026-12-02：Harness 第二轮——usage/成本接通，校验误杀清零。**
 
