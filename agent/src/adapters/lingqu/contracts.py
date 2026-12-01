@@ -83,6 +83,7 @@ class ModelRequest(LingquModel):
     messages: tuple[dict[str, Any], ...] = ()
     # OpenAI function schemas produced by ``LingquChatModel.bind_tools``.
     tools: tuple[dict[str, Any], ...] = ()
+    tool_choice: Literal["auto", "none", "required"] | None = None
     max_tokens: int = Field(ge=50, le=8192, default=1200)
     temperature: float = Field(ge=0.0, le=2.0, default=0.3)
     #: 本次调用的超时（秒）。由单轮预算的剩余时间传入——没有它，一次模型调用
@@ -141,6 +142,8 @@ class LLMRequest(LingquModel):
     messages: tuple[dict[str, Any], ...] = ()
     tools: tuple[str, ...] = ()
     tool_schemas: tuple[dict[str, Any], ...] = ()
+    #: 工具选择策略。`none` 用于预算耗尽后的收尾轮（只说话、不许再调工具）。
+    tool_choice: Literal["auto", "none", "required"] | None = None
     max_chars: int = Field(ge=50, le=8192, default=1200)
     # Explicit token budget from the LangChain adapter. When omitted the gateway
     # derives one from ``max_chars`` with the tool-aware floor (design v2 §3.3).

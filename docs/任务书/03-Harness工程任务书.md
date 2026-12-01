@@ -31,7 +31,7 @@
 | **H-07** 失败分类 | **完成（5 类）** | `run_budget.classify_failure` + `resilience` | arg / transient / permission / not_found / unknown；状态码优先；退避+抖动；`Retry-After` 真实尊重；熔断**半开**、按"用户:工具"隔离、只计瞬时错 |
 | **H-08** 大结果留档 | **判定不需要（已删除实现）** | 原 `agents/artifacts.py` 已删；改为一行日志 `large_result=true` | 审计 B2：默认关闭 + 不截断上下文 ⇒ 死代码 + 明文隐私面；真要瘦身属 C-04 |
 | **H-09** 指标 | **完成（进程内）** | `agents/metrics.py` + `GET /metrics` | turns / stopped / 软拦截 / wrapup / model_calls / token / cost（含"未知成本轮数"）/ prompt 字数 / 工具数 / 校验状态 / 失败类型 / **压缩次数与字符** / **截断次数与条数** / 二次检索 / **分组×结果**；看板与告警未接（见对照文档 §七） |
-| **H-10** 灰度回滚 | **完成（行为 + prompt 内容）** | `agents/rollout.py` · `agents/agent.py` | 行为：`AGENT_ROLLOUT_FILE` 按 mtime 热加载；prompt：`AGENT_PROMPT_FILE` 改内容即重建（回滚=改回旧文件）；env 兜底；A 组 shadow 只记 `would_stop` |
+| **H-10** 灰度回滚 | **完成（行为 + prompt 内容）** | `agents/rollout.py` · `agents/agent.py` | 行为：`AGENT_ROLLOUT_FILE` 热加载；prompt：`AGENT_PROMPT_FILE`（base）/ `AGENT_PROMPT_FILE_B`（B 组）按 mtime 热加载，agent 缓存按组隔离；回滚=改回旧文件或 pct 调 0；A 组 shadow 只记 `would_stop` |
 
 ### 两条设计修正（实测踩出来的）
 

@@ -74,7 +74,7 @@ logger = logging.getLogger("yishu.agent.core")
 # 单例 agent 缓存（2026-10-04 性能优化）：原先每次请求都重建模型客户端与
 # checkpointer 连接，连接池无法复用。缓存键 = system prompt 文件的 mtime，
 # 改prompt 会自动失效重建。
-_AGENT_CACHE: dict | None = None
+_AGENT_CACHE: dict[str, dict] = {}   # 灰度组 → {key, agent}；A/B 各自一份 prompt
 # 无工具 agent（仅供输出校验的重试轮使用，见 build_agent_no_tools）。
 # 与 _AGENT_CACHE 一样带 sp 文件 mtime 守卫——否则改 sp 后重试轮仍用旧 prompt。
 _AGENT_NO_TOOLS: dict | None = None
@@ -467,7 +467,7 @@ def _TOOL_LIST() -> list:
 # ContextVar 保证同进程两个用户互不串味；audit 字段没有装配器入参。
 
 
-def _prompt_state() -> tuple[str, tuple[float, float], str]:
+def _prompt_state(variant: str = "B") -> tuple[str, tuple[float, float], str]:
     """当前生效的基座 prompt + 缓存键 + 来源。
 
     `AGENT_PROMPT_FILE`（可选）：指向一个纯文本 prompt 文件。设了就用它，
@@ -477,7 +477,12 @@ def _prompt_state() -> tuple[str, tuple[float, float], str]:
     """
     config_path = Path(__file__).resolve().parents[2] / LLM_CONFIG
     config_mtime = config_path.stat().st_mtime if config_path.exists() else 0.0
-    override = (os.getenv("AGENT_PROMPT_FILE") or "").strip()
+    # B 组可以单独指一份 prompt 文件（灰度）；A 组永远走 base。
+    # 只设 AGENT_PROMPT_FILE 时两组同文——那是"热替换"，不是灰度。
+    override = ""
+    if variant == "B":
+        override = (os.getenv("AGENT_PROMPT_FILE_B") or "").strip()
+    override = override or (os.getenv("AGENT_PROMPT_FILE") or "").strip()
     if override:
         path = Path(override)
         try:
@@ -590,9 +595,10 @@ def build_agent(ctx=None):
     `reset_agent_cache()`（因为 `load_llm_settings` 自己带 lru_cache）。
     """
     global _AGENT_CACHE  # noqa: PLW0603 —— 缓存原地重置是既有设计（存量违规收敛）
-    prompt, cache_key, prompt_source = _prompt_state()
+    variant = run_budget.current().variant if run_budget.current() else "B"
+    prompt, cache_key, prompt_source = _prompt_state(variant)
 
-    cached = _AGENT_CACHE
+    cached = _AGENT_CACHE.get(variant)
     if cached is not None and cached.get("key") == cache_key:
         return cached["agent"]
 
@@ -610,7 +616,7 @@ def build_agent(ctx=None):
         state_schema=AgentState,
     )
 
-    _AGENT_CACHE = {"key": cache_key, "agent": agent}
+    _AGENT_CACHE[variant] = {"key": cache_key, "agent": agent}
     from yishu.observability import log_event
 
     log_event(
@@ -655,7 +661,8 @@ def build_agent_no_tools(ctx=None):
     agent 循环」降到「一次纯文本生成」，且**副作用归零**。
     """
     global _AGENT_NO_TOOLS  # noqa: PLW0603 —— 同上，存量缓存重置口径
-    prompt, cache_key, _source = _prompt_state()
+    variant = run_budget.current().variant if run_budget.current() else "B"
+    prompt, cache_key, _source = _prompt_state(variant)
     cached = _AGENT_NO_TOOLS
     if cached is not None and cached.get("key") == cache_key:
         return cached["agent"]
@@ -689,7 +696,7 @@ def agent_runtime_summary() -> dict:
         # （曾因摘掉 export 后仍是 13，启动日志与真实工具数对不上）。
         "tools": len(_TOOL_LIST()),
         "prompt_path": LLM_CONFIG,
-        "agent_cached": _AGENT_CACHE is not None,
+        "agent_cached": bool(_AGENT_CACHE),
     }
     # 模型身份以实际构造路径为准（active profile 来自网关，不是 .env 猜测）。
     summary.update(active_model_info())

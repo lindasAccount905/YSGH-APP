@@ -111,6 +111,7 @@ class LingquGateway:
                 user=request.user,
                 messages=request.messages,
                 tools=request.tool_schemas,
+                tool_choice=request.tool_choice,
                 max_tokens=min(max(budget, 1024 if has_tools else 256), 4096),
                 temperature=request.temperature,
                 # 预算剩余时间必须一路传到 HTTP 客户端，否则"deadline 单调递减"

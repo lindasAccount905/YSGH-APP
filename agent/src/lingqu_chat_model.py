@@ -289,6 +289,7 @@ class LingquChatModel(BaseChatModel):
             user=(user or CONTINUATION_USER)[:8000],
             messages=tuple(wire),
             tool_schemas=self.bound_tools,
+            tool_choice=self.tool_choice,
             max_tokens=max_tokens if max_tokens is not None else _env_int("AGENT_LLM_MAX_TOKENS", DEFAULT_MAX_TOKENS),
             timeout_s=timeout_s,
             temperature=(

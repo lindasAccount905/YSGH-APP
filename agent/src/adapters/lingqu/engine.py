@@ -80,7 +80,7 @@ class LiteLLMEngine:
             kwargs["api_base"] = credential.base_url
         if request.tools:
             kwargs["tools"] = list(request.tools)
-            kwargs["tool_choice"] = "auto"
+            kwargs["tool_choice"] = request.tool_choice or "auto"
         if profile.provider is ProviderId.KIMI:
             kwargs["max_completion_tokens"] = request.max_tokens
         else:
