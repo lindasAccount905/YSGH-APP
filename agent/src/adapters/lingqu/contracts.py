@@ -85,6 +85,9 @@ class ModelRequest(LingquModel):
     tools: tuple[dict[str, Any], ...] = ()
     max_tokens: int = Field(ge=50, le=8192, default=1200)
     temperature: float = Field(ge=0.0, le=2.0, default=0.3)
+    #: 本次调用的超时（秒）。由单轮预算的剩余时间传入——没有它，一次模型调用
+    #: 可以烧掉整个 run 预算（模型超时 30s > 60s 预算的一半）。
+    timeout_s: float | None = Field(default=None, ge=1.0, le=600.0)
     extra_body: dict[str, Any] = Field(default_factory=dict)
 
     @property
@@ -143,6 +146,8 @@ class LLMRequest(LingquModel):
     # derives one from ``max_chars`` with the tool-aware floor (design v2 §3.3).
     max_tokens: int | None = Field(default=None, ge=50, le=8192)
     temperature: float = Field(ge=0.0, le=2.0, default=0.3)
+    #: 本次调用超时（秒）；由单轮预算的剩余时间决定，网关原样传给上游。
+    timeout_s: float | None = Field(default=None, ge=1.0, le=600.0)
     extra_body: dict[str, Any] = Field(default_factory=dict)
 
 

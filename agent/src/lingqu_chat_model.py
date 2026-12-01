@@ -269,6 +269,7 @@ class LingquChatModel(BaseChatModel):
         max_tokens: int | None = None,
         temperature: float | None = None,
         extra_body: dict[str, Any] | None = None,
+        timeout_s: float | None = None,
     ) -> Any:
         system, wire = split_messages(messages)
         user = ""
@@ -289,6 +290,7 @@ class LingquChatModel(BaseChatModel):
             messages=tuple(wire),
             tool_schemas=self.bound_tools,
             max_tokens=max_tokens if max_tokens is not None else _env_int("AGENT_LLM_MAX_TOKENS", DEFAULT_MAX_TOKENS),
+            timeout_s=timeout_s,
             temperature=(
                 temperature
                 if temperature is not None
@@ -365,6 +367,8 @@ class LingquChatModel(BaseChatModel):
             max_tokens=kwargs.get("max_tokens"),
             temperature=kwargs.get("temperature"),
             extra_body=kwargs.get("extra_body"),
+            # 预算剩余时间由 middleware 通过 model_settings["timeout"] 绑定下来
+            timeout_s=kwargs.get("timeout"),
         )
         self._note_length_cut(reply)
         message = AIMessage(
@@ -406,6 +410,7 @@ class LingquChatModel(BaseChatModel):
             max_tokens=kwargs.get("max_tokens"),
             temperature=kwargs.get("temperature"),
             extra_body=kwargs.get("extra_body"),
+            timeout_s=kwargs.get("timeout"),
         )
         self._note_length_cut(reply)
         calls = self._new_tool_calls(reply)

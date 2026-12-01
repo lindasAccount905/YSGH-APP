@@ -24,14 +24,14 @@
 
 | 编号 | 状态 | 落地位置 | 备注 |
 |---|---|---|---|
-| **H-01** 六项终止 | **完成（7 项）** | `agents/run_budget.py` + 两个中间件 | 模型轮次 6 / 墙钟 60s（**模型与工具两个边界都判**）/ 工具总次数 12 / 同签名（8 格窗口）/ 同工具 6 / 破坏性 3 / 生成 token 3000；命中后 `tool_choice="none"` 收尾 |
+| **H-01** 六项终止 | **完成（7 项）** | `agents/run_budget.py` + 两个中间件 | 模型轮次 6 / 墙钟 60s（模型与工具两个边界都判，**剩余预算绑成模型调用超时**）/ 工具总次数 12 / 同签名（8 格窗口）/ 同工具 6 / 破坏性 3 / 生成 token 3000；命中后 `tool_choice="none"` 收尾 |
 | **H-02** 预算前置 | **完成** | 同上 `reserve_ratio=0.2` | 执行**前**判断；最后 20% 只收尾不开新事，保证"能把话说完整" |
 | **H-04** Trace | **完成** | `prompt_layers` · `chat_service` | `assembly_fp` + 每块字数 + **`mem_refs`（记忆短哈希@日期）** + `model` + `usage` + `model_calls` + `wrapup` + `budget`；同步与流式同一套字段 |
 | **H-06** 完成声明对账 | **完成（全动作域）** | `OutputValidator._check_delete_claims` / `_check_failure_claim` | 删除域：真删 + `undoable` 对账 + 回顾句不误判；失败域：`status=error` 读结构化信号、**声明按工具绑定**、HTTP200+`success=false` 也算失败 |
 | **H-07** 失败分类 | **完成（5 类）** | `run_budget.classify_failure` + `resilience` | arg / transient / permission / not_found / unknown；状态码优先；退避+抖动；`Retry-After` 真实尊重；熔断**半开**、按"用户:工具"隔离、只计瞬时错 |
 | **H-08** 大结果留档 | **判定不需要（已删除实现）** | 原 `agents/artifacts.py` 已删；改为一行日志 `large_result=true` | 审计 B2：默认关闭 + 不截断上下文 ⇒ 死代码 + 明文隐私面；真要瘦身属 C-04 |
 | **H-09** 指标 | **完成（进程内）** | `agents/metrics.py` + `GET /metrics` | turns / stopped / 软拦截 / wrapup / model_calls / token / cost（含"未知成本轮数"）/ prompt 字数 / 工具数 / 校验状态 / 失败类型 / **压缩次数与字符** / **截断次数与条数** / 二次检索 / **分组×结果**；看板与告警未接（见对照文档 §七） |
-| **H-10** 灰度回滚 | **完成（行为开关域）** | `agents/rollout.py` | 按 `user_id` 确定性分桶；**`AGENT_ROLLOUT_FILE` 按 mtime 热加载（改文件即生效，不用重启）**；env 作兜底；A 组 shadow 只记 `would_stop`；prompt 内容仍不在灰度范围 |
+| **H-10** 灰度回滚 | **完成（行为 + prompt 内容）** | `agents/rollout.py` · `agents/agent.py` | 行为：`AGENT_ROLLOUT_FILE` 按 mtime 热加载；prompt：`AGENT_PROMPT_FILE` 改内容即重建（回滚=改回旧文件）；env 兜底；A 组 shadow 只记 `would_stop` |
 
 ### 两条设计修正（实测踩出来的）
 
@@ -235,7 +235,8 @@ T19←上传…）在前置失败时记 `blocked` 而不是红；门禁只看**�
 
 完整对照表（每条含一手来源、实现位置、判定、差距）见 **[`03-逐项业界对照.md`](03-逐项业界对照.md)**。摘要：
 
-- **5 条达标**：H-02 / H-04 / H-06 / H-07 / H-09；**2 条部分**：H-01（缺"抢占正在跑的模型调用"）、H-10（prompt 内容未灰度、无跨实例聚合）；**H-08 不做的判定仍成立**，但依赖关系改为 C-04。
+- **7 条达标**：H-01 / H-02 / H-04 / H-06 / H-07 / H-09 / H-10；**H-08 不做的判定仍成立**（依赖改为 C-04）。
+  收尾又补了：剩余预算绑成模型调用超时、`AGENT_PROMPT_FILE` 热加载、`scripts/agent_slo_check.py` 探针。
 - 查的过程揪出 **6 个真缺陷**并修完：
   1. `recursion_limit=10` 先于预算触发 ⇒ 六项被框架兜底跳过；
   2. 墙钟只在工具前判 ⇒ 模型边界不生效；

@@ -111,3 +111,34 @@ def test_rollout_file_hot_reload_without_restart(tmp_path, monkeypatch):
     assert rollout.rollout_pct() == 100
     assert rollout.variant_for("user-1") == "B"
     rollout.reset_cache()
+
+
+def test_remaining_budget_is_bound_as_model_timeout(monkeypatch):
+    """deadline 要单调递减到模型层：剩余 9 秒时，这次调用最多等 9 秒。"""
+    import time
+
+    import lingqu_chat_model
+
+    monkeypatch.setattr(lingqu_chat_model, "backend_name", lambda: "lingqu")
+    budget = rb.RunBudget(deadline_s=10, max_model_calls=9, enforce=True)
+    rb._LOCAL.budget = budget
+    time.sleep(0.3)
+
+    seen = {}
+
+    class _Req:
+        tool_choice = None
+        model_settings = {}
+
+        def override(self, **kwargs):
+            new = _Req()
+            new.tool_choice = kwargs.get("tool_choice", self.tool_choice)
+            new.model_settings = kwargs.get("model_settings", self.model_settings)
+            return new
+
+    def handler(req):
+        seen["settings"] = req.model_settings
+        return "ok"
+
+    getattr(wrapup_when_budget_spent, "wrap_model_call")(_Req(), handler)
+    assert 5.0 <= seen["settings"]["timeout"] <= 10.0

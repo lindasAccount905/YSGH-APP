@@ -3,6 +3,7 @@
 帮助用户记录、整理、搜索和管理个人生活碎片
 """
 
+import hashlib
 import json
 import logging
 import os
@@ -193,6 +194,21 @@ def wrapup_when_budget_spent(request, handler):
     if budget is None:
         return handler(request)
     spent = budget.note_model_call()
+
+    # 把**剩余预算**绑成这次模型调用的超时：没有它，一次调用可以吃掉整个 run 预算
+    # （模型默认 30s，而 run 只有 60s）。这是"deadline 单调递减"落地的最后一层。
+    remaining = budget.remaining_s()
+    if budget.enforce and remaining > 0:
+        try:
+            from lingqu_chat_model import backend_name
+
+            if backend_name() == "lingqu":
+                settings = dict(getattr(request, "model_settings", None) or {})
+                settings["timeout"] = max(5.0, min(30.0, remaining))
+                request = request.override(model_settings=settings)
+        except Exception:  # noqa: BLE001 —— 绑不上超时不影响出话
+            pass
+
     if spent and budget.enforce:
         if not budget.wrapup:
             budget.wrapup = True
@@ -451,14 +467,35 @@ def _TOOL_LIST() -> list:
 # ContextVar 保证同进程两个用户互不串味；audit 字段没有装配器入参。
 
 
-def _base_prompt() -> str:
-    """Fixed system prompt from config; only used if middleware sees no base."""
+def _prompt_state() -> tuple[str, tuple[float, float], str]:
+    """当前生效的基座 prompt + 缓存键 + 来源。
+
+    `AGENT_PROMPT_FILE`（可选）：指向一个纯文本 prompt 文件。设了就用它，
+    **不设则行为与原来逐字一致**。这是 prompt 的灰度/回滚通道：
+    路径在部署时固定，之后改文件内容即可生效（按 mtime 失效），不用重建镜像；
+    要回滚就改回旧内容或删掉文件。
+    """
     config_path = Path(__file__).resolve().parents[2] / LLM_CONFIG
+    config_mtime = config_path.stat().st_mtime if config_path.exists() else 0.0
+    override = (os.getenv("AGENT_PROMPT_FILE") or "").strip()
+    if override:
+        path = Path(override)
+        try:
+            text = path.read_text(encoding="utf-8")
+            if text.strip():
+                return text, (config_mtime, path.stat().st_mtime), f"file:{path.name}"
+        except OSError:
+            pass
     try:
         with open(config_path, encoding="utf-8") as f:
-            return str(json.load(f).get("sp") or "")
+            return str(json.load(f).get("sp") or ""), (config_mtime, 0.0), "config"
     except (OSError, ValueError):
-        return ""
+        return "", (config_mtime, 0.0), "empty"
+
+
+def _base_prompt() -> str:
+    """Fixed system prompt; only used if middleware sees no base."""
+    return _prompt_state()[0]
 
 
 def _care_context_from_ctx(ctx: Any) -> dict | None:
@@ -553,31 +590,27 @@ def build_agent(ctx=None):
     `reset_agent_cache()`（因为 `load_llm_settings` 自己带 lru_cache）。
     """
     global _AGENT_CACHE  # noqa: PLW0603 —— 缓存原地重置是既有设计（存量违规收敛）
-    config_path = Path(__file__).resolve().parents[2] / LLM_CONFIG
-    mtime = config_path.stat().st_mtime if config_path.exists() else 0.0
+    prompt, cache_key, prompt_source = _prompt_state()
 
     cached = _AGENT_CACHE
-    if cached is not None and cached.get("mtime") == mtime:
+    if cached is not None and cached.get("key") == cache_key:
         return cached["agent"]
 
     started = time.perf_counter()
-    with open(config_path, encoding="utf-8") as f:
-        cfg = json.load(f)
-
     llm = build_model()
 
     tools = _TOOL_LIST()
 
     agent = create_agent(
         model=llm,
-        system_prompt=cfg.get("sp"),
+        system_prompt=prompt,
         tools=[*tools, read_skill],  # skill 读取工具不入 _TOOL_LIST / parity
         middleware=[wrapup_when_budget_spent, handle_tool_errors, inject_turn_context],
         checkpointer=get_memory_saver(),
         state_schema=AgentState,
     )
 
-    _AGENT_CACHE = {"mtime": mtime, "agent": agent}
+    _AGENT_CACHE = {"key": cache_key, "agent": agent}
     from yishu.observability import log_event
 
     log_event(
@@ -585,6 +618,9 @@ def build_agent(ctx=None):
         tool_count=len(tools),
         build_ms=int((time.perf_counter() - started) * 1000),
         cached=False,
+        # 字段名不能带 "prompt"：observability 的敏感词门禁会拒（真实踩过）
+        sp_source=prompt_source,
+        sp_fp=hashlib.sha1(prompt.encode("utf-8", "ignore")).hexdigest()[:12],
         **active_model_info(),
     )
     return agent
@@ -619,17 +655,14 @@ def build_agent_no_tools(ctx=None):
     agent 循环」降到「一次纯文本生成」，且**副作用归零**。
     """
     global _AGENT_NO_TOOLS  # noqa: PLW0603 —— 同上，存量缓存重置口径
-    config_path = Path(__file__).resolve().parents[2] / LLM_CONFIG
-    mtime = config_path.stat().st_mtime if config_path.exists() else 0.0
+    prompt, cache_key, _source = _prompt_state()
     cached = _AGENT_NO_TOOLS
-    if cached is not None and cached.get("mtime") == mtime:
+    if cached is not None and cached.get("key") == cache_key:
         return cached["agent"]
 
-    with open(config_path, encoding="utf-8") as f:
-        cfg = json.load(f)
     agent = create_agent(
         model=build_model(),  # 与 build_agent() 同一个 build_model 出口
-        system_prompt=cfg.get("sp"),
+        system_prompt=prompt,
         tools=[],  # 关键：无工具（重试轮连 read_skill 也不给）
         # 重试轮无工具（连 read_skill 也不给），技能目录也不再额外注入；
         # PromptAssembler 的 skill_catalog 层仍按 ctx 渲染，调用方不传就不出现。
@@ -637,10 +670,10 @@ def build_agent_no_tools(ctx=None):
         checkpointer=get_memory_saver(),
         state_schema=AgentState,
     )
-    _AGENT_NO_TOOLS = {"mtime": mtime, "agent": agent}
+    _AGENT_NO_TOOLS = {"key": cache_key, "agent": agent}
     from yishu.observability import log_event
 
-    log_event("agent_no_tools_built", cached=False, sp_mtime=int(mtime))
+    log_event("agent_no_tools_built", cached=False, sp_source=_source)
     logger.info("已构建无工具 agent（仅用于输出校验重试轮）")
     return agent
 

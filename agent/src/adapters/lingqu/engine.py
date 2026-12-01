@@ -72,7 +72,7 @@ class LiteLLMEngine:
             "model": model,
             "messages": messages,
             "temperature": request.temperature,
-            "timeout": self._timeout,
+            "timeout": float(request.timeout_s) if request.timeout_s else self._timeout,
             "api_key": credential.api_key,
             "drop_params": True,
         }

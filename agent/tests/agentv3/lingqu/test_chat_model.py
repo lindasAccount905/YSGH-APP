@@ -398,3 +398,11 @@ def test_engine_cost_falls_back_to_hidden_params():
 
     assert _response_cost(_Resp(), _Usage()) == pytest.approx(0.000123)
     assert _response_cost(object(), object()) == 0.0
+
+
+def test_timeout_kwarg_reaches_gateway_request():
+    """剩余预算要一路传到网关请求：没有这一层，模型调用可以无视 run deadline。"""
+    gw = FakeGateway()
+    model = LingquChatModel(gateway=gw)
+    model.invoke([HumanMessage(content="hi")], timeout=7)
+    assert gw.calls[-1].timeout_s == 7
