@@ -6,7 +6,7 @@
 **最后更新**：2026-12-02
 **分支**：`develop` ｜ **HEAD**：`20a6915`（以 `git rev-parse HEAD` 为准）
 **工作树**：干净
-**远端**：`origin/develop` 是 `develop` 的**祖先**（**无分叉**），本地领先 10 个提交，可直接 `git push`
+**远端**：`origin/develop` 是 `develop` 的**祖先**（**无分叉**），本地领先 12 个提交，可直接 `git push`
 
 ---
 
@@ -24,6 +24,8 @@
   `docs/任务书/03-逐项业界对照.md`。
 - 收尾三件：剩余预算绑成模型调用超时；`AGENT_PROMPT_FILE` prompt 热加载（改文件即回滚）；
   `scripts/agent_slo_check.py` 体检探针（拉 /metrics、判红、exit 1）。
+- 关单前复核又抓一条：`tool_choice` 从未透传到网关 ⇒ "预算耗尽只说话"实际无效；
+  已补契约/网关/engine，并补 H-02 / H-06 的真链路验收测试。
 
 **2026-12-02：Harness 第二轮——usage/成本接通，校验误杀清零。**
 
