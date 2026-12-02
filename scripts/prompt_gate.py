@@ -74,11 +74,13 @@ BASELINE_VERSION = 1
 #: 必须存在的追踪文件（缺失即"prompt 少了一块"，按漂移处理）
 EXPLICIT_FILES: tuple[str, ...] = (
     "agent/config/agent_llm_config.json",
+    "agent/config/prompts/sp/manifest.json",
     "backend/app/domain/persona/service.py",
 )
 #: 按模式追踪的文件（只算实际存在的；新增文件也算漂移）
 TRACKED_GLOBS: tuple[str, ...] = (
     "agent/config/prompts/*.md",
+    "agent/config/prompts/sp/*.md",
     "agent/src/skills/**/*.md",
     "agent/src/tools/*.py",
 )

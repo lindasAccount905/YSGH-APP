@@ -19,6 +19,7 @@ from langgraph.graph.message import add_messages
 
 from agents import metrics, run_budget
 from agents.prompt_layers import PromptAssembler, PromptPersonaView
+from agents.sp_loader import SpBudgetError, load_sp, sp_mtime
 
 # P-06（2026-12-02）：prompt 各来源的指纹（sp / 角色卡 / 技能 / 工具描述）。
 # 本模块**不能**被 prompt_manifest 顶层 import（那会成环）：它对 `_prompt_state` /
@@ -495,6 +496,16 @@ def _prompt_state(variant: str = "B") -> tuple[str, tuple[float, float], str]:
             if text.strip():
                 return text, (config_mtime, path.stat().st_mtime), f"file:{path.name}"
         except OSError:
+            pass
+    # 只有“默认配置 + 没有显式 override”才走 8 块；测试/灰度把 LLM_CONFIG
+    # 指到临时文件时，仍按旧语义回落 JSON，避免测试被真实 sp 污染。
+    default_config = Path(__file__).resolve().parents[2] / "config" / "agent_llm_config.json"
+    if not override and config_path.resolve() == default_config.resolve():
+        try:
+            text = load_sp()
+            if text.strip():
+                return text, (config_mtime, sp_mtime()), "blocks"
+        except (OSError, ValueError, SpBudgetError):
             pass
     try:
         with open(config_path, encoding="utf-8") as f:

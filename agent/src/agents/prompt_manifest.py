@@ -104,7 +104,15 @@ def _model_name() -> str:
 
 
 def _read_config_sp() -> str:
-    """直接读配置里的 sp（`_prompt_state()` 不可用时的兜底）。"""
+    """读 8 块拼装后的 sp；文件不可用时回落到 JSON。"""
+    try:
+        from agents.sp_loader import load_sp
+
+        text = load_sp()
+        if text.strip():
+            return text
+    except (OSError, ValueError):
+        pass
     try:
         with open(LLM_CONFIG, encoding="utf-8") as f:
             return str(json.load(f).get("sp") or "")

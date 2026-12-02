@@ -2,6 +2,15 @@
   "files": {
     "agent/config/agent_llm_config.json": "63022f2f08dfc3290071d5e1ded0e9e7c0b1a529d44a7de3c81035386473d900",
     "agent/config/prompts/README.md": "30dc8e9990ba6a0fdf9b02f503429d6e540414026af029fdebf07e3d89aab9d9",
+    "agent/config/prompts/sp/01_context.md": "d02abc4d87fc753356475ecdf273ac52a97f90d9501432788745c802ccad5cd9",
+    "agent/config/prompts/sp/02_nonnegotiable.md": "fbc30ab36588fae59f56a4078c5f741edaa65346142c37bfb0b9757c9916d7ac",
+    "agent/config/prompts/sp/03_who.md": "ffcff205a193d321f418eb838de090bb29ac606fc729c6ae055d8d13d199dbe2",
+    "agent/config/prompts/sp/04_how_speak.md": "69c54633f3adbf551b2b63bd12ba423083e3cec73d754d202a83755ea3f0a476",
+    "agent/config/prompts/sp/05_memory.md": "569abfddaf6ccb48e9912545d36709d27ac91bc0a2551fd9b11ac82594866ad7",
+    "agent/config/prompts/sp/06_how_do.md": "d07414dd58769dca02166b1bd0cc94c1d4b6eb98789983cef01e4347fba85116",
+    "agent/config/prompts/sp/07_gate.md": "02c88b78b2a3b269577417c2e6406135b97100b138b1208da0f3b460b1359e49",
+    "agent/config/prompts/sp/08_turn.md": "983861a2d836d4037f39dcb3a6c6b3aff517bcc66640f8220977762fb76927ec",
+    "agent/config/prompts/sp/manifest.json": "b0f2fd6ea27d76d80054852a0ac8080780ac17846121e50d14d079fa8bdfc5ba",
     "agent/config/prompts/yishu_v3.1_full.md": "f23931be8d7ca8583c250294d09660f042ff61c0a80d9d89808fe2c85b84d1ce",
     "agent/src/skills/find-file/SKILL.md": "0a24c00881d649cd7ce98af3f750b390cf5771ee5f53c6566f03ed5746af0970",
     "agent/src/skills/manage-collection/SKILL.md": "a2b2372e066a7373f578b4e761cb60e8e40541ef1b579372c5fc6848e6227d69",
@@ -32,14 +41,16 @@
   "tracked": {
     "explicit": [
       "agent/config/agent_llm_config.json",
+      "agent/config/prompts/sp/manifest.json",
       "backend/app/domain/persona/service.py"
     ],
     "globs": [
       "agent/config/prompts/*.md",
+      "agent/config/prompts/sp/*.md",
       "agent/src/skills/**/*.md",
       "agent/src/tools/*.py"
     ]
   },
-  "updated_at": "2026-12-02T15:37:17+08:00",
+  "updated_at": "2026-12-02T17:46:50+08:00",
   "version": 1
 }

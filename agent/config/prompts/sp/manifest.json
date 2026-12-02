@@ -1,0 +1,84 @@
+{
+  "blocks": [
+    {
+      "order": 0,
+      "name": "context",
+      "file": "01_context.md",
+      "chars": 2279,
+      "budget_chars": 2279,
+      "owner": "content+engineering",
+      "authority": "system",
+      "stability": "release"
+    },
+    {
+      "order": 1,
+      "name": "nonnegotiable",
+      "file": "02_nonnegotiable.md",
+      "chars": 3931,
+      "budget_chars": 3931,
+      "owner": "safety",
+      "authority": "system",
+      "stability": "release"
+    },
+    {
+      "order": 2,
+      "name": "who",
+      "file": "03_who.md",
+      "chars": 499,
+      "budget_chars": 499,
+      "owner": "content",
+      "authority": "system",
+      "stability": "release"
+    },
+    {
+      "order": 3,
+      "name": "how_speak",
+      "file": "04_how_speak.md",
+      "chars": 2260,
+      "budget_chars": 2260,
+      "owner": "content",
+      "authority": "system",
+      "stability": "release"
+    },
+    {
+      "order": 4,
+      "name": "memory",
+      "file": "05_memory.md",
+      "chars": 1776,
+      "budget_chars": 1776,
+      "owner": "content+engineering",
+      "authority": "system",
+      "stability": "release"
+    },
+    {
+      "order": 5,
+      "name": "how_do",
+      "file": "06_how_do.md",
+      "chars": 1237,
+      "budget_chars": 1237,
+      "owner": "engineering",
+      "authority": "procedure",
+      "stability": "release"
+    },
+    {
+      "order": 6,
+      "name": "gate",
+      "file": "07_gate.md",
+      "chars": 493,
+      "budget_chars": 493,
+      "owner": "safety+content",
+      "authority": "system",
+      "stability": "release"
+    },
+    {
+      "order": 7,
+      "name": "turn",
+      "file": "08_turn.md",
+      "chars": 198,
+      "budget_chars": 198,
+      "owner": "product",
+      "authority": "context",
+      "stability": "turn"
+    }
+  ]
+}
