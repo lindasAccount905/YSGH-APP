@@ -6,7 +6,7 @@
 **最后更新**：2026-12-02
 **分支**：`develop` ｜ **HEAD**：`20a6915`（以 `git rev-parse HEAD` 为准）
 **工作树**：干净
-**远端**：`origin/develop` 是 `develop` 的**祖先**（**无分叉**），本地领先 38 个提交，可直接 `git push`
+**远端**：`origin/develop` 是 `develop` 的**祖先**（**无分叉**），本地领先 41 个提交，可直接 `git push`
 
 ---
 
@@ -20,6 +20,8 @@
   接进 `review_agent` 的 `prompt_gate`（阻断）。实测技能文件改一个换行会红、还原回绿。
 - 验收：agentv3 356 passed / 2 skipped；契约 10 passed；`review_agent` exit 0。
 - 口径：否定词 `neg-v1` 实测 55 处 / 4.35 每千字（任务书旧数 48/3.8 为另一口径），只告警。
+- P-08（离线）：`research/prompt_redteam/cases.jsonl` 10 条 + `scripts/prompt_redteam.py`
+  （schema/4 条架构不变量/判定器自测）；契约测试 4 例。**live 档未跑**（本机 Docker 未启动）。
 
 **2026-12-02：Harness 第三轮——8 条逐项对照业界，修 6 处结构缺陷。**
 
