@@ -52,6 +52,7 @@ def test_registry_order_and_authority() -> None:
         "base",
         "environment",
         "memory_snapshot",
+        "kin_terms",
         "tool_registry",
         "skill_catalog",
         "mcp_instructions",
@@ -64,6 +65,7 @@ def test_registry_order_and_authority() -> None:
     authority = {block.name: block.authority for block in blocks}
     assert authority["base"] == "system"
     assert authority["memory_snapshot"] == "data"
+    assert authority["kin_terms"] == "data"
     assert authority["mcp_instructions"] == "procedure"
 
 

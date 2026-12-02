@@ -141,6 +141,7 @@ class PromptContext:
     care_context: Any = None
     environment: Any = None
     memory_snapshot: Any = None
+    kin_terms: Any = None
     tool_registry: Any = None
     skill_catalog: Any = None
     mcp_instructions: Any = None
@@ -270,6 +271,15 @@ class PromptAssembler:
                 self._render_memory_snapshot,
             ),
             PromptBlock(
+                "kin_terms",
+                "data",
+                45,
+                180,
+                False,
+                "clip_with_marker",
+                self._render_kin_terms,
+            ),
+            PromptBlock(
                 "tool_registry",
                 "data",
                 50,
@@ -350,6 +360,7 @@ class PromptAssembler:
         *,
         environment: Any = None,
         memory_snapshot: Any = None,
+        kin_terms: Any = None,
         tool_registry: Any = None,
         skill_catalog: Any = None,
         mcp_instructions: Any = None,
@@ -368,6 +379,7 @@ class PromptAssembler:
                 care_context=care_context,
                 environment=environment,
                 memory_snapshot=memory_snapshot,
+                kin_terms=kin_terms,
                 tool_registry=tool_registry,
                 skill_catalog=skill_catalog,
                 mcp_instructions=mcp_instructions,
@@ -569,6 +581,26 @@ class PromptAssembler:
         if not lines:
             return ""
         return "\n".join(["【本轮环境】", *lines])
+
+    def _render_kin_terms(self, ctx: PromptContext) -> str:
+        """P-10：每轮带上"他怎么称呼人 → 这人是谁"，≤150 字。
+
+        只给对照，不替模型决定叫法：左列是他嘴里的关系词，右列是名字。
+        明确写"不另猜辈分"，避免模型把"我妈"升级成"阿姨"或降成"你母亲"。
+        """
+        rows: list[str] = []
+        for item in ctx.kin_terms or []:
+            data = _as_mapping(item)
+            kin = str(data.get("kin_term") or "").strip()
+            name = str(data.get("display_name") or "").strip()
+            if kin and name:
+                rows.append(f"「{kin}」={name}")
+            if len(rows) >= 8:
+                break
+        if not rows:
+            return ""
+        text = "称呼对照（他用左列的说法指右列的人；沿用他的说法，不另猜辈分）：" + "；".join(rows)
+        return text[:150]
 
     def _render_memory_snapshot(self, ctx: PromptContext) -> str:
         """本轮已加载的记忆：只放用户可读的最近原句；不带 entry_id/user_id。"""

@@ -64,6 +64,7 @@ def call_agent_chat(
     response_brief: dict | None = None,
     environment: dict | None = None,
     memory_snapshot: dict | None = None,
+    kin_terms: list[dict] | None = None,
     care_observation: bool = False,
     crisis_level: str | None = None,
     cadence_tier: str | None = None,
@@ -103,6 +104,8 @@ def call_agent_chat(
         payload["environment"] = environment
     if memory_snapshot:
         payload["memory_snapshot"] = memory_snapshot
+    if kin_terms:
+        payload["kin_terms"] = kin_terms
     if history:
         payload["history"] = history
     # 第 6 项：五层传递链第 2 层（backend → agent payload）。缺省不发送旧调用方的字段，
@@ -194,6 +197,7 @@ def stream_agent_chat(
     response_brief: dict | None = None,
     environment: dict | None = None,
     memory_snapshot: dict | None = None,
+    kin_terms: list[dict] | None = None,
     care_observation: bool = False,
     crisis_level: str | None = None,
     cadence_tier: str | None = None,
@@ -228,6 +232,8 @@ def stream_agent_chat(
         payload["environment"] = environment
     if memory_snapshot:
         payload["memory_snapshot"] = memory_snapshot
+    if kin_terms:
+        payload["kin_terms"] = kin_terms
     # 与非流式同口径：普通对话不带这三个键（旧行为零变化）。
     if care_observation:
         payload["care_observation"] = True

@@ -295,6 +295,15 @@ class MemoryRecentInjection(BaseModel):
     valid_from: str | None = Field(None, max_length=32)
 
 
+class KinTermInjection(BaseModel):
+    """P-10：一条称谓对照（他怎么叫人 → 这人是谁）；只进 prompt 的数据块。"""
+
+    model_config = ConfigDict(extra="ignore")
+
+    display_name: str = Field("", max_length=40)
+    kin_term: str = Field("", max_length=40)
+
+
 class MemorySnapshotInjection(BaseModel):
     """本轮已加载的记忆快照（可选）；状态三态与 backend read model 对齐。"""
 
@@ -320,6 +329,9 @@ class ChatRequest(BaseModel):
     # 动态层（2026-11-28）：全部 optional；旧调用方不发 ⇒ 不渲染，行为逐字不变。
     environment: EnvironmentInjection | None = Field(None, description="本轮日期/时区/平台/能力")
     memory_snapshot: MemorySnapshotInjection | None = Field(None, description="本轮已加载的记忆快照")
+    kin_terms: list[KinTermInjection] = Field(
+        default_factory=list, max_length=12, description="P-10 称谓对照；空则不渲染"
+    )
     # 第 6 项（五层传递链第 3 层）：由 backend 内部代发的正规聊天端点注入。
     # 旧调用方不发 ⇒ 三个默认值保证行为逐字不变。
     care_observation: bool = Field(False, description="这条消息是系统转述的情绪观察，不是用户亲口说的")
@@ -401,6 +413,7 @@ def _chat_context(method: str, req: ChatRequest, user_id: str, thread_id: str):
         cadence_tier=req.cadence_tier,
         environment=req.environment.model_dump() if req.environment else None,
         memory_snapshot=req.memory_snapshot.model_dump() if req.memory_snapshot else None,
+        kin_terms=[k.model_dump() for k in req.kin_terms] if req.kin_terms else [],
         skill_catalog=skill_catalog_payload(),
         history=req.history or [],
     )

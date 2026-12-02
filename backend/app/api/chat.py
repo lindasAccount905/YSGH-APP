@@ -36,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.api import make_router
 from app.api.chat_care_helpers import _chat_actor, _guard_care_flags, _resolve_care_crisis_signal
-from app.api.chat_dynamic import environment_payload, memory_snapshot_payload
+from app.api.chat_dynamic import environment_payload, kin_terms_for, memory_snapshot_payload
 from app.api.chat_helpers import (
     _KEEPALIVE_INTERVAL_S,
     _SSE_INTERNAL_CODE,
@@ -144,6 +144,7 @@ def post_message(
     response_brief = build_response_brief(req.content, message_id=message_id).model_dump()
     # 动态层（2026-11-28）：环境是事实；记忆读不到时显式 unavailable，绝不让 agent 假装记得。
     environment = environment_payload()
+    kin_terms = kin_terms_for(db, str(user.id))
     try:
         memory_snapshot = memory_snapshot_payload(memory_port.read(str(user.id)))
     except Exception:  # noqa: BLE001 —— 记忆读失败不能打断对话
@@ -158,6 +159,7 @@ def post_message(
             response_brief=response_brief,
             environment=environment,
             memory_snapshot=memory_snapshot,
+            kin_terms=kin_terms,
             care_observation=req.care_observation,
             crisis_level=req.crisis_level,
             cadence_tier=req.cadence_tier,
@@ -371,6 +373,7 @@ def post_message_stream(
                     req.content, message_id=message_id
                 ).model_dump()
                 environment = environment_payload()
+                kin_terms = kin_terms_for(session, user_id)
                 try:
                     memory_snapshot = memory_snapshot_payload(DbMemoryAdapter(session).read(user_id))
                 except Exception:  # noqa: BLE001 —— 记忆读失败不能打断流式对话
@@ -384,6 +387,7 @@ def post_message_stream(
                     response_brief=response_brief,
                     environment=environment,
                     memory_snapshot=memory_snapshot,
+                    kin_terms=kin_terms,
                     care_observation=req.care_observation,
                     crisis_level=req.crisis_level,
                     cadence_tier=req.cadence_tier,
