@@ -62,7 +62,8 @@
 - **现状**：`agent_llm_config.json` 里一个 `sp` 字段 12,648 字，八个小节靠标题分。
 - **2026-12-02 用户决定：执行**；但**不是 4 层**——SP 第 43 行自己声明的是 8 个块，按 8 块拆。
 - **落地（2026-12-02）**：`agent/config/prompts/sp/` 下 8 个块文件（context / nonnegotiable / who / how_speak / memory / how_do / gate / turn）+ `manifest.json`；每块独立 `budget_chars / owner / authority / stability`；`agents/sp_loader.py` 按 order 拼装。
-- **验收**：拼装结果与拆分前 JSON `sp` **逐字一致**（sha1 `ebd808b1c02f`）；`agentv3` 367 passed / 2 skipped；**只搬家、不改字**。20 轮 e2e 待跑（拼装字节一致，理论上行为不变）。
+- **验收**：拼装结果与拆分前 JSON `sp` **逐字一致**（sha1 `ebd808b1c02f`）；`agentv3` 367 passed / 2 skipped；**只搬家、不改字**。
+- **烟测（2026-12-02）**：24 轮（qwen3.8-flash）**无请求失败**，违规 6/24，与 A 的 56/216（≈6.2/24）同量级；拼装字节一致，未观察到行为变化。**DeepSeek 余额不足（402），未在 deepseek 上复跑**。
 - **不做**：4 层；不动 8 块顺序；不把块再合并成“层”。
 
 ### P-02 ⏸ 末尾重申（暂停：来源不成立）
