@@ -168,15 +168,33 @@ def _ctx_prompt_fp() -> str:
 def _agent_summary_fields(summary: dict) -> dict:
     """把 agent 运行时摘要摊平成可安全入日志的标量字段。
 
-    只取计数/开关类与模型身份（工具数、backend、active profile），**不取任何
-    prompt 或工具入参** —— 隐私纪律见 yishu/observability 模块 docstring。
+    只取计数/开关类、模型身份（工具数、backend、active profile）与 prompt 各来源的
+    **短指纹**，**不取任何 prompt 正文或工具入参** —— 隐私纪律见
+    `yishu.observability` 模块 docstring。
+
+    2026-12-02（P-06）：指纹是 12 位 sha1 前缀，结构上装不下正文，故按**显式键名**
+    放行（与 `_SAFE_ID_KEYS` 同一思路：逐个列举，不按后缀批量放行）。键名里都
+    不含 `prompt`，进 `log_event` 不会触发敏感词门禁。
     """
     _IDENTITY_KEYS = frozenset({"llm_backend", "llm_profile", "model"})
+    # P-06：prompt 各来源的短指纹（12 位十六进制，见 agents.prompt_manifest）
+    _FP_KEYS = frozenset({"sp_fp", "cards_fp", "skills_fp", "tools_fp", "manifest_fp"})
+    allowed_str = _IDENTITY_KEYS | _FP_KEYS
     return {
         f"agent_{k}": v
         for k, v in (summary or {}).items()
-        if isinstance(v, (int, float, bool)) or (k in _IDENTITY_KEYS and isinstance(v, str))
+        if isinstance(v, (int, float, bool)) or (k in allowed_str and isinstance(v, str))
     }
+
+
+def _run_fingerprints() -> dict:
+    """本轮 prompt 组合的短指纹（P-06）；取不到时给空串，绝不影响出话。"""
+    try:
+        from agents.prompt_manifest import safe_fingerprints
+
+        return safe_fingerprints()
+    except Exception:  # noqa: BLE001 —— 指纹是诊断信息，不是链路依赖
+        return {"sp_fp": "", "cards_fp": "", "skills_fp": "", "tools_fp": "", "manifest_fp": ""}
 
 
 class ProfileDigestInjection(BaseModel):
@@ -421,6 +439,16 @@ class HealthResponse(BaseModel):
     # 网关接入后的运行时身份：一次请求只有一个出口，探活要能直接看到。
     llm_backend: str = "lingqu"
     llm_profile: str = ""
+    # ── 2026-12-02 新增（P-06「这一轮是哪版 prompt」）───────────────────────────
+    # 与 checkpointer 同因：sp / 角色卡 / 技能 / 工具描述换了一版，服务**照常 200、
+    # 对话照常往返**，只是行为变了；探活不报出来，就没有任何人能回答"线上跑的是
+    # 哪一版"。字段名刻意不含 `prompt`（observability 敏感词门禁会抛异常）。
+    # `manifest_fp` 是四者合成指纹：它变了但 `sp_fp` 没变 ⇒ 改的是角色卡/技能/工具。
+    sp_fp: str = ""
+    cards_fp: str = ""
+    skills_fp: str = ""
+    tools_fp: str = ""
+    manifest_fp: str = ""
 
 
 def _normalize_reply(result: Any) -> str:
@@ -624,6 +652,15 @@ def health() -> HealthResponse:
     # 只读单例既有状态：**探活不得触发建连/建表**（否则 /health 变成会改状态的接口）
     outbound_token = backend_channel_token()
     model_info = active_model_info()
+    # P-06：指纹走 agent_runtime_summary —— 与启动日志同一个真源，两处不会各写一套。
+    # 只读文件 mtime + 缓存，不建连、不建表，符合本接口"只读"的约束。
+    from agents.agent import agent_runtime_summary
+
+    summary = agent_runtime_summary()
+    fps = {
+        key: str(summary.get(key) or "")
+        for key in ("sp_fp", "cards_fp", "skills_fp", "tools_fp", "manifest_fp")
+    }
     return HealthResponse(
         status="ok",
         model=model_info["model"],
@@ -638,6 +675,7 @@ def health() -> HealthResponse:
         backend_token_fp=token_fingerprint(outbound_token),
         backend_base_url=(os.getenv("AGENT_BACKEND_BASE_URL") or "http://127.0.0.1:8010").strip().rstrip("/"),
         degradation=degradation.snapshot(),
+        **fps,
     )
 
 
@@ -753,6 +791,8 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
         # 诊断字段：把 agent 内部统计带出来，便于回答"时间花在哪"
         diag = result.get("_diag") if isinstance(result, dict) else None
         diag = diag or {}
+        # P-06：一次取出，两处用（指纹带缓存，但没必要每轮调两次）
+        fps = _run_fingerprints()
         log_event(
             "chat_done",
             user_id=user_id,
@@ -769,6 +809,11 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
             # H-04：一轮能还原——用的哪个模型、装配出的 prompt 是哪一版
             model=_model_name(),
             assembly_fp=_ctx_prompt_fp(),
+            # P-06：`assembly_fp` 只能答"这轮装配结果是否相同"；`sp_fp` + `manifest_fp`
+            # 才能答"变的是哪一版 sp / 哪一版角色卡+技能+工具组合"。三者在同一条
+            # 日志里，一条 trace 即可回指到具体版本。
+            sp_fp=fps.get("sp_fp", ""),
+            manifest_fp=fps.get("manifest_fp", ""),
             model_calls=(diag.get("budget") or {}).get("model_calls"),
             wrapup=(diag.get("budget") or {}).get("wrapup"),
             budget=(diag.get("budget") or {}),
@@ -974,6 +1019,7 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                     latency_ms = int((time.monotonic() - started) * 1000)
                     diag = payload.get("_diag") if isinstance(payload, dict) else None
                     diag = diag or {}
+                    fps = _run_fingerprints()
                     log_event(
                         "chat_stream_done",
                         user_id=user_id,
@@ -989,6 +1035,10 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                         # 否则"生产走流式时 trace 少一半"（审计 P1-6 的同类问题）。
                         model=_model_name(),
                         assembly_fp=_ctx_prompt_fp(),
+                        # P-06：与同步路径同一套字段（少一个就会出现"生产走流式时
+                        # trace 少一半"——审计 P1-6 的同类问题）。
+                        sp_fp=fps.get("sp_fp", ""),
+                        manifest_fp=fps.get("manifest_fp", ""),
                         usage=diag.get("usage"),
                         model_calls=(diag.get("budget") or {}).get("model_calls"),
                         wrapup=(diag.get("budget") or {}).get("wrapup"),

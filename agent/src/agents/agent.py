@@ -19,6 +19,11 @@ from langgraph.graph.message import add_messages
 
 from agents import metrics, run_budget
 from agents.prompt_layers import PromptAssembler, PromptPersonaView
+
+# P-06（2026-12-02）：prompt 各来源的指纹（sp / 角色卡 / 技能 / 工具描述）。
+# 本模块**不能**被 prompt_manifest 顶层 import（那会成环）：它对 `_prompt_state` /
+# `_TOOL_LIST` 一律走函数内延迟导入，这里顶层导入是安全的。
+from agents.prompt_manifest import safe_fingerprints
 from agents.skills import read_skill, reset_read_skills
 
 # 唯一模型出口（设计 v2 §3.5）：`build_model()` 按 AGENT_LLM_BACKEND 决定走
@@ -503,6 +508,20 @@ def _base_prompt() -> str:
     return _prompt_state()[0]
 
 
+def _manifest_fp(variant: str = "B") -> str:
+    """当前 prompt 组合（sp + 角色卡 + 技能 + 工具描述）的短指纹（P-06）。
+
+    `sp_fp` 只能回答"基座文本变没变"；改了角色卡或技能，`sp_fp` 一动不动。
+    本指纹把它们合到一起，让"这一轮是哪版 prompt"在一条日志内可答。
+
+    永不抛异常：指纹是诊断信息，算不出来就该显示为空，不能变成建 agent 的故障源。
+    """
+    try:
+        return str(safe_fingerprints(variant).get("manifest_fp") or "")
+    except Exception:  # noqa: BLE001 —— 兜底：safe_fingerprints 本身已兜底
+        return ""
+
+
 def _care_context_from_ctx(ctx: Any) -> dict | None:
     """把 chat_service._chat_context 写入的三个 extra 键收成装配器入参。
 
@@ -627,6 +646,9 @@ def build_agent(ctx=None):
         # 字段名不能带 "prompt"：observability 的敏感词门禁会拒（真实踩过）
         sp_source=prompt_source,
         sp_fp=hashlib.sha1(prompt.encode("utf-8", "ignore")).hexdigest()[:12],
+        # P-06：sp 之外的来源（角色卡/技能/工具描述）变了，sp_fp 看不出来，
+        # 只有 manifest_fp 会动。两者一起记，"这轮哪版 prompt"才能在日志里分辨。
+        manifest_fp=_manifest_fp(variant),
         **active_model_info(),
     )
     return agent
@@ -686,10 +708,15 @@ def build_agent_no_tools(ctx=None):
 
 
 def agent_runtime_summary() -> dict:
-    """运行时摘要（供启动自检日志；只含计数/开关，不含 prompt 与工具入参）。
+    """运行时摘要（供启动自检日志与 `/health`；只含计数/开关/指纹，不含正文）。
 
     2026-10-04：`/health` 与启动日志要能看出「这个服务现在到底按什么在跑」——
     工具数、模型、是否走单例、checkpointer 类型，都是排延迟问题时第一时间要看的。
+
+    2026-12-02（P-06）：补上 prompt 各来源的**短指纹**。此前只能回答"两轮装配结果
+    是否相同"，答不出"变的是 sp、角色卡、技能还是工具描述"。字段名一律避开
+    `prompt` 子串（observability 的敏感词门禁会抛异常，不是静默丢弃）：见
+    `agents.prompt_manifest` 模块 docstring。
     """
     summary = {
         # 2026-10-06：改为**实测值**而非硬编码——工具列表一变这里就错
@@ -700,6 +727,8 @@ def agent_runtime_summary() -> dict:
     }
     # 模型身份以实际构造路径为准（active profile 来自网关，不是 .env 猜测）。
     summary.update(active_model_info())
+    # sp_fp / cards_fp / skills_fp / tools_fp / manifest_fp（没有一个字段名含 prompt）
+    summary.update(safe_fingerprints())
     return summary
 
 

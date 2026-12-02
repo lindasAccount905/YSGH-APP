@@ -935,6 +935,62 @@ def check_port_consistency() -> tuple[bool, str]:
     return True, "；".join(info) or "端口口径一致"
 
 
+def _load_prompt_gate():
+    """加载同目录的 `prompt_gate` 模块。
+
+    两种运行方式都要能工作：
+      · `python scripts/review_agent.py` —— scripts/ 已在 sys.path[0]，普通 import；
+      · 被别处当模块导入（测试 / 编排脚本）—— sys.path 里没有 scripts/，按文件路径加载。
+    """
+    try:
+        import prompt_gate  # type: ignore[import-not-found] —— 同目录脚本
+
+        return prompt_gate
+    except ImportError:
+        import importlib.util
+
+        path = Path(__file__).resolve().parent / "prompt_gate.py"
+        spec = importlib.util.spec_from_file_location("prompt_gate", path)
+        if spec is None or spec.loader is None:
+            raise ImportError(f"无法从 {path} 加载 prompt_gate") from None
+        module = importlib.util.module_from_spec(spec)
+        sys.modules.setdefault("prompt_gate", module)
+        spec.loader.exec_module(module)
+        return module
+
+
+def check_prompt_gate() -> tuple[bool, str]:
+    """prompt 门禁（2026-12-02 新增 · P-07 · **阻断**）。
+
+    任务书 02「六、验收与门禁」：**sp/角色卡字节变更必须显式更新基线 + 回放绿**。
+
+    为什么必须阻断而不是 WARN：sp 是 12,648 个汉字躺在 JSON 里，评审没人逐字读；
+    "把『不许』改成『尽量不』"这种**约束力降一档**的改动，不阻断就等于允许它
+    混进任何一个 PR（任务书管这叫"合规地放水"）。而"忘了更新基线"的修复成本
+    只有一行命令，friction 不对等——这正是可以阻断的那一类。
+
+    为什么不担心它变成"狼来了"：**干净的树永远是绿的**（首次跑 `--update` 建基线后，
+    不动 prompt 文件就恒过）。实测：全仓 20 个追踪文件，纯哈希，几十毫秒。
+
+    依赖纪律：不碰网络 / 模型 / 数据库——它要能在 pre-commit 里跑。
+    实现见 `scripts/prompt_gate.py`（std-lib only）。
+    """
+    try:
+        prompt_gate = _load_prompt_gate()
+    except Exception as exc:  # noqa: BLE001 —— 模块缺失属于环境/仓库问题，如实报
+        return False, f"prompt 门禁模块不可用（scripts/prompt_gate.py）：{exc}"
+
+    try:
+        report = prompt_gate.check(root=ROOT)
+    except Exception as exc:  # noqa: BLE001 —— 门禁自身崩了不该被当成"通过"
+        return False, f"prompt 门禁执行失败：{type(exc).__name__}: {exc}"
+
+    text = prompt_gate.format_report(report)
+    if report.get("ok"):
+        return True, text
+    return False, text
+
+
 def check_harness_state() -> tuple[bool, str]:
     """harness 状态新鲜度自检（2026-10-11 新增 · **WARN 级，从不阻断**）。
 
@@ -1107,6 +1163,9 @@ def main() -> int:
         "openapi_snapshot": check_openapi_snapshot(),
         # 2026-10-11 新增（D14-25）：端口口径一致性（纯文本，秒级，快/全量都跑）
         "port_consistency": check_port_consistency(),
+        # 2026-12-02 新增（任务书 02 · P-07）：prompt 门禁——sp / 角色卡 / 技能 /
+        # 工具描述的字节变更必须显式更新基线。纯标准库、无网络，快/全量都跑。
+        "prompt_gate": check_prompt_gate(),
         # 2026-10-11 新增：harness 状态新鲜度（**始终 True**，消息里带 [WARN] 提示漂移）
         "harness_state": check_harness_state(),
     }

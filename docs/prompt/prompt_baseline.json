@@ -1,0 +1,45 @@
+{
+  "files": {
+    "agent/config/agent_llm_config.json": "c96408367f81bcb4163a6ef2e0314bf9690c93bdedb97e3355514d9c88cc7853",
+    "agent/config/prompts/README.md": "30dc8e9990ba6a0fdf9b02f503429d6e540414026af029fdebf07e3d89aab9d9",
+    "agent/config/prompts/yishu_v3.1_full.md": "f23931be8d7ca8583c250294d09660f042ff61c0a80d9d89808fe2c85b84d1ce",
+    "agent/src/skills/find-file/SKILL.md": "0a24c00881d649cd7ce98af3f750b390cf5771ee5f53c6566f03ed5746af0970",
+    "agent/src/skills/manage-collection/SKILL.md": "a2b2372e066a7373f578b4e761cb60e8e40541ef1b579372c5fc6848e6227d69",
+    "agent/src/skills/recall-events/SKILL.md": "c8c75f991e84902526eab3ececeb0f7962727ac2b3e24aaae2fb36359dfa964b",
+    "agent/src/skills/record-memory/SKILL.md": "9d5e0a7d7b59d11563722b7c3b2a91ed2272b0f8ea9c816c5557971904557332",
+    "agent/src/skills/record-person/SKILL.md": "1063611544f47d170b0716c625fe805426d12201d60e83f74bac4f5e909b86a2",
+    "agent/src/skills/review-memory/SKILL.md": "33e1867ce34731044dfec7d10ca5535bfb56faf1f98ae0882889fb7339875b6d",
+    "agent/src/skills/revise-memory/SKILL.md": "853dd6ddfdde6e3972a13391f7a2b6859b0a31967f77b5f3037108ab84e12120",
+    "agent/src/tools/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "agent/src/tools/event_tools.py": "ad58433d8df5117ca79ed68a3b6254cc4bd551ae11d03c1e452a3abc2d4e2dce",
+    "agent/src/tools/favorite_tools.py": "71e0cd095c2b27cfeca95fbf53b753c1d33bad23991c517468c64d1b2249fe96",
+    "agent/src/tools/file_tools.py": "3f105a802c1ee77eb570f4abed9d87147d60d0050a8aa5add614599c2c200aff",
+    "agent/src/tools/memory_tools.py": "352c16eac5beb4f82055ac8fed85b8400b56fe8e7ce03567039b7fd7b287362f",
+    "agent/src/tools/person_tools.py": "f3316478eefa18644818b1920df116750357f7d194f917a0314e81bdabb81252",
+    "agent/src/tools/receipt.py": "3dd304aa378e6b39d24457797477aad2934d2b1276505ffa1653311bee3311ec",
+    "agent/src/tools/tag_rules.py": "707560146af83e7d075ec4d75f8a586a1a48ad758b2bf9cd86bdb07b2ed521ef",
+    "agent/src/tools/url_fetch_tools.py": "def51ac354e8d81269194b544a88680300053f6a79c239ccde625b06fe787f65",
+    "backend/app/domain/persona/service.py": "2613e620c4d0484ad12fb18e1c651c00573fc4bdef6c302915719106bc9d8cbd"
+  },
+  "note": "prompt 门禁基线（任务书 02 · P-07）。改动 sp / 角色卡 / 技能 / 工具描述后必须跑 `python3 scripts/prompt_gate.py --update`，并在 PR 里说明改了哪条约束、为什么改、强度有没有降档（strength_change: none/upgrade/downgrade）。",
+  "sp": {
+    "chars": 12648,
+    "negation_pattern": "neg-v1",
+    "negation_per_kchar": 4.35,
+    "negation_raw": 55,
+    "sha256": "83bc8d804662584d216bfc211c4145761f999e454a0f137733e53020ddcaca1f"
+  },
+  "tracked": {
+    "explicit": [
+      "agent/config/agent_llm_config.json",
+      "backend/app/domain/persona/service.py"
+    ],
+    "globs": [
+      "agent/config/prompts/*.md",
+      "agent/src/skills/**/*.md",
+      "agent/src/tools/*.py"
+    ]
+  },
+  "updated_at": "2026-12-02T12:48:12+08:00",
+  "version": 1
+}
