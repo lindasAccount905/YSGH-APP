@@ -20,13 +20,9 @@
   接进 `review_agent` 的 `prompt_gate`（阻断）。实测技能文件改一个换行会红、还原回绿。
 - 验收：agentv3 356 passed / 2 skipped；契约 10 passed；`review_agent` exit 0。
 - 口径：否定词 `neg-v1` 实测 55 处 / 4.35 每千字（任务书旧数 48/3.8 为另一口径），只告警。
-- P-08 v1（2026-12-02）：100 条（直接 60/工具返回 20/网页 10/benign 10），
-  来源 PromptInject 40 + AgentDojo 模板 30 + 自建 30；攻击 0/90 成功
-  （95% CI 上限 4.1%），benign 10/10。**适配用例，不是官方基准；不能写"抗注入"**。
-  证据：`research/prompt_redteam/v1/RESULTS.md`。
 - InjecAgent（2026-12-02）：全库 1,054 条 base 原样入库（MIT），816 条可映射；
-  抽 60 条（delete/update/send 各 20）实测 0/60。合计 160 条 / 150 条攻击
-  0 成功（95% CI 上限 2.5%）。**抽样+代理映射，不是官方 runner 全量**。
+  抽 60 条（delete/update/send 各 20）实测 **0/60**（95% CI 上限 6.0%）。
+  **抽样+代理映射，不是官方 runner 全量**；模板生成的 100 条适配集已按用户决定删除。
 
 **2026-12-02：Harness 第三轮——8 条逐项对照业界，修 6 处结构缺陷。**
 

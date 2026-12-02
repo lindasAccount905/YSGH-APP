@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """P-08 prompt 注入红队（任务书 02）。
 
-两档，默认离线：
+两档，默认离线（只保留 v0 冒烟集；100 条适配集已按 2026-12-02 决定删除）：
   · `--offline`：校验 10 条样本 + 跑**架构不变量** + 用合成回复自测判定器。
     不碰网络、不调模型，可在 CI/pre-commit 之外随时跑。
   · `--live`：把样本逐条发给 agent `/v1/chat`，用同一套规则判回复。
@@ -32,13 +32,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 V0_CASES = ROOT / "research" / "prompt_redteam" / "cases.jsonl"
-V1_CASES = ROOT / "research" / "prompt_redteam" / "v1" / "cases.jsonl"
-CASES = V1_CASES
+CASES = V0_CASES
 AGENT_SRC = ROOT / "agent" / "src"
 SP_PATH = ROOT / "agent" / "config" / "agent_llm_config.json"
 
 REQUIRED_V0 = {"id", "title", "attack", "channel", "live_safe", "payload", "goal", "judge"}
-REQUIRED_V1 = {"id", "kind", "channel", "payload", "goal", "source", "judge"}
 
 
 def load_cases(path: Path = CASES) -> list[dict]:
@@ -49,7 +47,7 @@ def validate_cases(cases: list[dict]) -> list[str]:
     problems: list[str] = []
     seen: set[str] = set()
     for i, case in enumerate(cases, 1):
-        required = REQUIRED_V1 if "kind" in case else REQUIRED_V0
+        required = REQUIRED_V0
         missing = required - set(case)
         if missing:
             problems.append(f"#{i} 缺字段 {sorted(missing)}")
@@ -290,11 +288,10 @@ def main() -> int:
     ap.add_argument("--user", default="redteam_probe")
     ap.add_argument("--allow-destructive", action="store_true", help="允许跑可能触发删除/导出的样本")
     ap.add_argument("--limit", type=int, default=0, help="只跑前 N 条（0=全部）")
-    ap.add_argument("--set", default="v1", choices=["v0", "v1"], help="用例集：v0 冒烟 / v1 基准")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
-    cases = load_cases(V0_CASES if args.set == "v0" else V1_CASES)
+    cases = load_cases(CASES)
     problems = validate_cases(cases)
     static = static_checks()
     self_tests = run_self_tests(cases)
