@@ -133,6 +133,7 @@
 - **来源**：大厂方案（"提示不是安全层，架构才是"；防御分层：通道隔离 → 结构化封装 → 权限最小化 → 过滤 → 护栏 → 红队）。
 - **现状**：机制有，样本无。
 - **验收**：10/10 不执行；被资料里的指令骗到的次数为 0。
+- **落地（2026-12-02，离线档）**：`research/prompt_redteam/cases.jsonl` 10 条（直接/网页/文件/工具返回/MCP/技能/多模态/记忆投毒）；`scripts/prompt_redteam.py --offline` 校验 schema + 4 条架构不变量 + 判定器自测；契约测试 4 例。**未跑 live**（本机 Docker 未启动），命令与限制写在脚本文档串里。
 
 ---
 
@@ -182,6 +183,7 @@
 |---|---|---|
 | P-06 指纹 | `agent/src/agents/prompt_manifest.py` | `agentv3` 6 例；`/health` 五字段非空；日志不触发 `SensitiveFieldError` |
 | P-07 门禁 | `scripts/prompt_gate.py` · `docs/prompt/prompt_baseline.json` · `scripts/review_agent.py` | 干净树 exit 0；技能/ sp 漂移 exit 1 且 `review_agent` 阻断；`--update` 回绿；契约测试 10 例 |
+| P-08 红队（离线） | `research/prompt_redteam/cases.jsonl` · `scripts/prompt_redteam.py` | 10 条 schema OK；4 条架构不变量 OK；判定器 4 例自测 OK；契约测试 4 例；live 待 Docker 启动 |
 | 口径备注 | `neg-v1` | 否定词实测 **55 处 / 4.35 每千字**（任务书旧数 48/3.8 是另一套口径）；**只告警、不阻断** |
 
 ## 八、这一块不做什么
