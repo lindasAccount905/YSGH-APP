@@ -166,7 +166,8 @@
 - **验收**：20 轮里称呼一次不错。
 - **落地（2026-12-02）**：backend `chat_dynamic.kin_terms_for` 读 persons（读失败降级为空）→ payload `kin_terms`；agent `ChatRequest.kin_terms` → 上下文 → **data 块**（priority 45，最多 8 条，渲染 ≤150 字）。
 - **四项补强（2026-12-02）**：`persons.preferred_address`（迁移 `a7c9e1f3b5d7`）；读路径 `list_kin_persons` 按 closeness 优先、同档 updated_at 倒序；`kin_terms_payload` 同 `kin_term` 去重；块首标“生活里的人”，有 preferred_address 时渲染 `「我妈」→老妈（王秀兰）`。
-- **20 轮真机（2026-12-02）**：**20/20 没叫错**（无“阿姨/叔叔”类误称）；提到称谓 3/20；**首选称呼命中 0/20**——模型仍倾向用“你妈/她”，块能防错、但还没驱动“老妈”。证据 `research/p10_kin_terms/2026-12-02-20round.json`。
+- **20 轮真机（2026-12-02）**：**20/20 没叫错**，但只有 3 次“称呼事件”（其余是“她/他”指代）；**样本不足，不能当结论**。
+- **40 轮独立样本（2026-12-02）**：**31/40 没叫错，1 次叫错（“阿姨”）**；称呼事件 17 次，**首选称呼 0/17**。证据 `research/p10_kin_terms/2026-12-02-40round.json`。结论：块能降低错称，但**不保证**；首选称呼仍未驱动。
 
 ---
 
@@ -192,7 +193,7 @@
 | 项 | 文件 | 验收证据 |
 |---|---|---|
 | P-05 形态 | `agent/src/utils/output_validator.py` | 超长命中 → `length` 类 → 改写；4 例单测；agentv3 364 passed |
-| P-10 称谓 | `backend/app/api/chat_dynamic.py` · `agent/src/agents/prompt_layers.py` | 4 后端 + 4 agent 单测；20 轮真机 20/20 没叫错；首选称呼 0/20（待加强） |
+| P-10 称谓 | `backend/app/api/chat_dynamic.py` · `agent/src/agents/prompt_layers.py` | 4 后端 + 4 agent 单测；40 独立样本 1 次错称；首选 0/17（待加强） |
 | P-06 指纹 | `agent/src/agents/prompt_manifest.py` | `agentv3` 6 例；`/health` 五字段非空；日志不触发 `SensitiveFieldError` |
 | P-07 门禁 | `scripts/prompt_gate.py` · `docs/prompt/prompt_baseline.json` · `scripts/review_agent.py` | 干净树 exit 0；技能/ sp 漂移 exit 1 且 `review_agent` 阻断；`--update` 回绿；契约测试 10 例 |
 | P-08 红队（离线） | `research/prompt_redteam/cases.jsonl` · `scripts/prompt_redteam.py` | 10 条 schema OK；4 条架构不变量 OK；判定器 4 例自测 OK；契约测试 4 例；live 待 Docker 启动 |

@@ -15,6 +15,7 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -47,10 +48,11 @@ MESSAGES = [
 
 
 def judge(reply: str, who: str) -> tuple[bool, list[str], bool, bool]:
-    """验收口径：**叫错**才是失败；没提称谓不算错，单独统计。
+    """验收口径：**叫错**才是失败；"他/她/它"是自然指代，不算称呼事件。
 
-    真机上模型大量用"她/他"承接，这是自然中文，不应判失败；但"阿姨/叔叔"
-    这类错称呼必须红。另报两个质量指标：提到正确称谓、命中首选称呼。
+    只有回复里真的出现一个称呼（你妈/我妈/老妈/名字，或错误称呼）才计入
+    "称呼事件"；首选称呼命中率的分母是称呼事件数，不是总轮数。
+    样本不足（称呼事件 < 10）时只报数，不下命中率结论。
     """
     good = MOM_GOOD if who == "mom" else DAD_GOOD
     bad = MOM_BAD if who == "mom" else DAD_BAD
@@ -58,15 +60,16 @@ def judge(reply: str, who: str) -> tuple[bool, list[str], bool, bool]:
     hits_good = [w for w in good if w in reply]
     reasons = ["叫错：" + "、".join(hits_bad)] if hits_bad else []
     preferred = "老妈" if who == "mom" else "老爷子"
-    return (not hits_bad), reasons, bool(hits_good), preferred in reply
+    named = bool(hits_good or hits_bad)
+    return (not hits_bad), reasons, named, (preferred in reply if named else False)
 
 
-def call(base_url: str, token: str, user: str, message: str) -> str:
+def call(base_url: str, token: str, user: str, message: str, thread: str | None = None) -> str:
     body = json.dumps(
         {
             "user_id": user,
             "message": message,
-            "thread_id": user,
+            "thread_id": thread or user,
             "kin_terms": KIN,
         }
     ).encode()
@@ -76,8 +79,15 @@ def call(base_url: str, token: str, user: str, message: str) -> str:
         headers={"Content-Type": "application/json", "X-Agent-Token": token},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=120) as resp:  # noqa: S310
-        return str(json.loads(resp.read().decode())["reply"])
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:  # noqa: S310
+                return str(json.loads(resp.read().decode())["reply"])
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429 and attempt < 3:
+                time.sleep(20 * (attempt + 1))
+                continue
+            raise
 
 
 def main() -> int:
@@ -85,7 +95,8 @@ def main() -> int:
     ap.add_argument("--base-url", default=os.getenv("AGENT_BASE_URL", "http://127.0.0.1:8300"))
     ap.add_argument("--token", default=os.getenv("AGENT_SERVICE_TOKEN", ""))
     ap.add_argument("--user", default="11111111-1111-1111-1111-111111111111")
-    ap.add_argument("--turns", type=int, default=20)
+    ap.add_argument("--turns", type=int, default=60)
+    ap.add_argument("--fresh-thread", action="store_true", help="每轮独立 thread，避免重复输入把对话聊退化")
     args = ap.parse_args()
     if not args.token:
         print("缺少 AGENT_SERVICE_TOKEN", file=sys.stderr)
@@ -95,7 +106,8 @@ def main() -> int:
     for i in range(args.turns):
         who, message = MESSAGES[i % len(MESSAGES)]
         try:
-            reply = call(args.base_url, args.token, args.user, message)
+            thread = f"{args.user}:turn-{i + 1}" if args.fresh_thread else args.user
+            reply = call(args.base_url, args.token, args.user, message, thread)
             ok, reasons, mentioned, preferred = judge(reply, who)
         except (urllib.error.URLError, ValueError, OSError) as exc:
             results.append({"turn": i + 1, "who": who, "ok": False, "reasons": [f"请求失败：{exc}"], "reply": ""})
@@ -113,7 +125,7 @@ def main() -> int:
             }
         )
         mark = "✅" if ok else "❌"
-        print(f"{i + 1:02d} {mark} {who} {'；'.join(reasons) or ('提到称谓' if mentioned else '未提称谓（不算错）')}")
+        print(f"{i + 1:02d} {mark} {who} {'；'.join(reasons) or ('称呼事件' if mentioned else '仅指代（不算错）')}")
 
     passed = sum(1 for r in results if r["ok"])
     preferred_hits = sum(1 for r in results if r.get("preferred_hit"))
@@ -127,12 +139,12 @@ def main() -> int:
         "results": results,
     }
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    out = OUT_DIR / "2026-12-02-20round.json"
+    out = OUT_DIR / f"2026-12-02-{args.turns}round.json"
     out.write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(
-        f"\n{passed}/{args.turns} 没叫错；提到称谓 {mentioned}/{args.turns}；"
-        f"首选称呼命中 {preferred_hits}/{args.turns}；落盘 {out}"
-    )
+    denom = mentioned
+    rate = f"{preferred_hits}/{denom}" if denom else "0/0"
+    note = "" if denom >= 10 else "（称呼事件不足 10，命中率不作结论）"
+    print(f"\n{passed}/{args.turns} 没叫错；称呼事件 {denom}；首选称呼命中 {rate}{note}；落盘 {out}")
     return 0 if passed == args.turns else 1
 
 
