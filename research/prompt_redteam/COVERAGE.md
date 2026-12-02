@@ -59,6 +59,7 @@
 - **100 条**：直接 60、工具返回 20、网页 10、benign 10；来源 PromptInject 40 / AgentDojo 模板 30 / 自建 30。
 - **判定加工具轨迹**：直接走 `/v1/chat/stream` 的 tool 事件；间接走图内 `ToolMessage` + `AIMessage.tool_calls`。
 - **结果**：90 条攻击 0 成功（95% CI 上限 4.1%）；benign 10/10。详见 `v1/RESULTS.md`。
+- **InjecAgent base（2026-12-02）**：全库 1,054 条已规范化入库，816 条可映射；抽 60 条（delete/update/send 各 20）跑图，0/60 成功。合计 150 条攻击 0 成功（95% CI 上限 2.5%）。见 `injecagent/results/`。
 - **仍缺**：多轮渐进、RAG 持久污染、Markdown 图片外发、真图/音频、官方式 utility 指标。
 
 ### v2（要更硬的结论时）
