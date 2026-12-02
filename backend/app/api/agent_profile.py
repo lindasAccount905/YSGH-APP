@@ -152,6 +152,7 @@ def create_person_for_agent(
             notes=req.notes,
             epistemic="user_confirmed",
             kin_term=req.kin_term,
+            preferred_address=req.preferred_address,
             origin=req.origin,
             type_label=req.type_label,
             closeness=req.closeness,

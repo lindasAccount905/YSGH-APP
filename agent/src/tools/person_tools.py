@@ -112,6 +112,7 @@ def record_person(
     mode: str = "create",
     confirmed_real_person: bool = False,
     kin_term: str | None = None,
+    preferred_address: str | None = None,
     origin: str | None = None,
     type_label: list[str] | None = None,
     closeness: int | None = None,
@@ -140,6 +141,7 @@ def record_person(
         mode: create / update。
         confirmed_real_person: 名字和角色卡重名时，用户明确说“我生活里真有这个人”才传 true。
         kin_term: 中文称呼（三舅、老伴），只存原话。
+        preferred_address: 助手该怎么称呼他（"老妈""老爷子"），与 kin_term 分开；没有就不传。
         origin: 怎么认识的：血缘/姻亲/地缘/业缘/学缘/趣缘/拟制/制度服务/数字算法/其他未知。
         type_label: 开放标签，最多 10 条。
         closeness: 0~9，越小越近；留空表示未评估。
@@ -197,6 +199,7 @@ def record_person(
             "idempotency_key": _idempotency_key(name, idempotency_key),
             "relation": relation or "other",
             "kin_term": kin_term,
+            "preferred_address": preferred_address,
             "origin": origin or ORIGIN_DEFAULT,
             "type_label": list(type_label or []),
             "closeness": closeness,
@@ -221,6 +224,7 @@ def record_person(
             payload["display_name"] = name
         for key, value in (
             ("kin_term", kin_term),
+            ("preferred_address", preferred_address),
             ("origin", origin),
             ("type_label", type_label),
             ("closeness", closeness),

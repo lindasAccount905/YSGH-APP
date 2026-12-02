@@ -84,6 +84,7 @@ def create_person(
     source: str = "user",
     epistemic: str = "user_confirmed",
     kin_term: str | None = None,
+    preferred_address: str | None = None,
     origin: str = "other_unknown",
     type_label: list[str] | None = None,
     closeness: int | None = None,
@@ -138,6 +139,7 @@ def create_person(
         confidence=1.0,
         epistemic=epistemic,
         kin_term=kin_term,
+        preferred_address=preferred_address,
         origin=origin,
         type_label=labels,
         closeness=closeness,
@@ -170,7 +172,7 @@ def update_person(
     instead of replacing so relationship history survives.
     """
     allowed = {
-        "display_name", "relation", "birth_date", "notes", "kin_term", "origin",
+        "display_name", "relation", "birth_date", "notes", "kin_term", "preferred_address", "origin",
         "type_label", "closeness", "closeness_overridden", "generation_delta",
         "rank", "side", "exchange", "phase_state", "phase_events",
         "valid_from", "valid_to",
@@ -245,6 +247,8 @@ def update_person(
         row.notes = str(fields["notes"] or "")
     if "kin_term" in fields:
         row.kin_term = fields["kin_term"]
+    if "preferred_address" in fields:
+        row.preferred_address = fields["preferred_address"]
     row.origin = origin
     row.type_label = type_label
     row.closeness = closeness
@@ -278,6 +282,26 @@ def list_persons(db: Session, user_id: str, *, limit: int = 50) -> list[Person]:
     )
 
 
+def list_kin_persons(db: Session, user_id: str, *, limit: int = 50) -> list[Person]:
+    """P-10：称谓投影专用排序。
+
+    近的人先（closeness 0 最近、NULL 最后），同档按最近更新时间倒序；
+    与通用 ``list_persons``（按创建时间）分开，避免改坏人物列表的既有顺序。
+    """
+    return list(
+        db.execute(
+            select(Person)
+            .where(Person.user_id == user_id, alive_clause(Person))
+            .order_by(
+                Person.closeness.is_(None).asc(),
+                Person.closeness.asc(),
+                Person.updated_at.desc(),
+            )
+            .limit(max(1, min(limit, 100)))
+        ).scalars()
+    )
+
+
 def soft_delete_person(db: Session, *, user_id: str, person_id: str) -> bool:
     """Soft-delete the person and close every active content relation."""
     row = db.execute(
@@ -299,6 +323,7 @@ __all__ = [
     "ALLOWED_EPISTEMIC",
     "PersonRuleError",
     "create_person",
+    "list_kin_persons",
     "list_persons",
     "name_norm",
     "soft_delete_person",

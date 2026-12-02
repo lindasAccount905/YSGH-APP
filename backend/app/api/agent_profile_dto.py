@@ -24,6 +24,7 @@ def person_out(row) -> PersonAgentOut:
         source=row.source,
         confidence=float(row.confidence or 1.0),
         kin_term=row.kin_term,
+        preferred_address=row.preferred_address,
         origin=row.origin,
         type_label=list(row.type_label or []),
         closeness=row.closeness,

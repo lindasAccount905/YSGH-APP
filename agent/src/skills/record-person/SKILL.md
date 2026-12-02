@@ -28,7 +28,7 @@ description: 用户说"记一下我妈/我朋友/某某"，或要改已记过的
 **`relation` 只收英文码**：
 `family` / `friend` / `colleague` / `classmate` / `other`
 传"母亲""朋友"会 422，工具回"参数不合法"。
-中文的"我妈""小姨"放 `kin_term`，不放 `relation`。
+中文的"我妈""小姨"放 `kin_term`，不放 `relation`；助手该怎么叫（"老妈""小姨"）放 `preferred_address`，没有就不传。
 
 其余字段，只填他话里能直接对上的；对不上就不传，不替他算辈分、不猜亲疏：
 - `closeness`：亲疏强度，只在用户自己给了程度时才填（如"最亲""一般"）；不向用户要分数，也不编数字

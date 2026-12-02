@@ -48,6 +48,7 @@ class PersonAgentCreate(_Strict):
     notes: str = Field(default="", max_length=2000)
     # 第25项六维：上限/默认取 ports 单一真源；取值域合法性由 domain 纯校验兜底 → 422。
     kin_term: str | None = Field(default=None, max_length=80)
+    preferred_address: str | None = Field(default=None, max_length=40)
     origin: str = Field(default=ORIGIN_DEFAULT, max_length=24)
     type_label: list[str] = Field(default_factory=list, max_length=MAX_TYPE_LABEL)
     closeness: int | None = Field(default=None, ge=CLOSENESS_MIN, le=CLOSENESS_MAX)
@@ -70,6 +71,7 @@ class PersonAgentOut(_Strict):
     source: str = "user"
     confidence: float = 1.0
     kin_term: str | None = None
+    preferred_address: str | None = None
     origin: str = ORIGIN_DEFAULT
     type_label: list[str] = Field(default_factory=list)
     closeness: int | None = None
@@ -97,6 +99,7 @@ class PersonAgentUpdate(_Strict):
     birth_date: date | None = None
     notes: str | None = Field(default=None, max_length=2000)
     kin_term: str | None = Field(default=None, max_length=80)
+    preferred_address: str | None = Field(default=None, max_length=40)
     origin: str | None = Field(default=None, max_length=24)
     type_label: list[str] | None = Field(default=None, max_length=MAX_TYPE_LABEL)
     closeness: int | None = Field(default=None, ge=CLOSENESS_MIN, le=CLOSENESS_MAX)

@@ -593,13 +593,18 @@ class PromptAssembler:
             data = _as_mapping(item)
             kin = str(data.get("kin_term") or "").strip()
             name = str(data.get("display_name") or "").strip()
-            if kin and name:
+            address = str(data.get("preferred_address") or "").strip()
+            if not kin or not (name or address):
+                continue
+            if address:
+                rows.append(f"「{kin}」→{address}（{name}）" if name else f"「{kin}」→{address}")
+            else:
                 rows.append(f"「{kin}」={name}")
             if len(rows) >= 8:
                 break
         if not rows:
             return ""
-        text = "称呼对照（他用左列的说法指右列的人；沿用他的说法，不另猜辈分）：" + "；".join(rows)
+        text = "生活里的人（他怎么称呼 → 你该怎么叫；没有→就用名字，不另猜辈分）：" + "；".join(rows)
         return text[:150]
 
     def _render_memory_snapshot(self, ctx: PromptContext) -> str:

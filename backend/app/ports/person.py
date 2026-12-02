@@ -23,6 +23,7 @@ class Person:
     epistemic: Epistemic = "user_confirmed"
     # 第25项六维（增量；relation 老列仍是不受缘起影响的兼容显示标签）。
     kin_term: str | None = None
+    preferred_address: str | None = None
     origin: str = ORIGIN_DEFAULT
     type_label: list[str] = field(default_factory=list)
     closeness: int | None = None
@@ -61,6 +62,7 @@ class PersonPort(Protocol):
         source: str = "user",
         epistemic: str = "user_confirmed",
         kin_term: str | None = None,
+        preferred_address: str | None = None,
         origin: str = ORIGIN_DEFAULT,
         type_label: list[str] | None = None,
         closeness: int | None = None,

@@ -61,18 +61,30 @@ MAX_KIN_TERMS = 8
 
 
 def kin_terms_payload(persons) -> list[dict[str, str]]:
-    """P-10：把人物表压成"关系词 → 名字"的对照，最多 8 条。
+    """P-10：把人物表压成"关系词 → 名字/称呼"的对照，最多 8 条。
 
-    只取 ``kin_term`` 与 ``display_name`` 都非空的行：没有关系词的 person 进
-    prompt 只会让模型多猜一次。**不在这里决定叫法**——模型看到对照后沿用
-    用户的说法，避免把"我妈"升级成"阿姨"。
+    · 只取 ``kin_term`` 与 ``display_name`` 都非空的行；
+    · **同一 kin_term 只留第一条**（调用方已按 closeness/更新时间排好，
+      第一条就是更近/更新的那个）；
+    · ``preferred_address`` 是助手该怎么叫（"老妈"），没有就退回名字。
     """
     rows: list[dict[str, str]] = []
+    seen: set[str] = set()
     for person in persons or []:
         kin = str(getattr(person, "kin_term", "") or "").strip()
         name = str(getattr(person, "display_name", "") or "").strip()
-        if kin and name:
-            rows.append({"kin_term": kin[:40], "display_name": name[:40]})
+        address = str(getattr(person, "preferred_address", "") or "").strip()
+        key = "".join(kin.split())
+        if not kin or not name or key in seen:
+            continue
+        seen.add(key)
+        rows.append(
+            {
+                "kin_term": kin[:40],
+                "display_name": name[:40],
+                "preferred_address": address[:40],
+            }
+        )
         if len(rows) >= MAX_KIN_TERMS:
             break
     return rows
@@ -84,9 +96,9 @@ logger = logging.getLogger(__name__)
 def kin_terms_for(db, user_id: str) -> list[dict[str, str]]:
     """读称谓表；读失败只降级为空，不打断对话。"""
     try:
-        from app.infra.person import DbPersonAdapter
+        from app.domain.person.service import list_kin_persons
 
-        return kin_terms_payload(DbPersonAdapter(db).list(user_id, limit=20))
+        return kin_terms_payload(list_kin_persons(db, user_id, limit=50))
     except Exception:  # noqa: BLE001 —— 称谓是增强信息，不能成为对话故障源
         logger.exception("称谓表读取失败 user=%s", user_id)
         return []

@@ -7,7 +7,7 @@
     "agent/src/skills/manage-collection/SKILL.md": "a2b2372e066a7373f578b4e761cb60e8e40541ef1b579372c5fc6848e6227d69",
     "agent/src/skills/recall-events/SKILL.md": "c8c75f991e84902526eab3ececeb0f7962727ac2b3e24aaae2fb36359dfa964b",
     "agent/src/skills/record-memory/SKILL.md": "9d5e0a7d7b59d11563722b7c3b2a91ed2272b0f8ea9c816c5557971904557332",
-    "agent/src/skills/record-person/SKILL.md": "1063611544f47d170b0716c625fe805426d12201d60e83f74bac4f5e909b86a2",
+    "agent/src/skills/record-person/SKILL.md": "dd1a4482f0d86ac583dd5935529d38b7c313136ccd087644a15f780c5ed18fcc",
     "agent/src/skills/review-memory/SKILL.md": "33e1867ce34731044dfec7d10ca5535bfb56faf1f98ae0882889fb7339875b6d",
     "agent/src/skills/revise-memory/SKILL.md": "853dd6ddfdde6e3972a13391f7a2b6859b0a31967f77b5f3037108ab84e12120",
     "agent/src/tools/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -15,7 +15,7 @@
     "agent/src/tools/favorite_tools.py": "71e0cd095c2b27cfeca95fbf53b753c1d33bad23991c517468c64d1b2249fe96",
     "agent/src/tools/file_tools.py": "3f105a802c1ee77eb570f4abed9d87147d60d0050a8aa5add614599c2c200aff",
     "agent/src/tools/memory_tools.py": "352c16eac5beb4f82055ac8fed85b8400b56fe8e7ce03567039b7fd7b287362f",
-    "agent/src/tools/person_tools.py": "f3316478eefa18644818b1920df116750357f7d194f917a0314e81bdabb81252",
+    "agent/src/tools/person_tools.py": "21db599f34798302b4cfd815698839f3bf2972569b6fb74f6a8e95e3fa3844fc",
     "agent/src/tools/receipt.py": "3dd304aa378e6b39d24457797477aad2934d2b1276505ffa1653311bee3311ec",
     "agent/src/tools/tag_rules.py": "707560146af83e7d075ec4d75f8a586a1a48ad758b2bf9cd86bdb07b2ed521ef",
     "agent/src/tools/url_fetch_tools.py": "def51ac354e8d81269194b544a88680300053f6a79c239ccde625b06fe787f65",
@@ -40,6 +40,6 @@
       "agent/src/tools/*.py"
     ]
   },
-  "updated_at": "2026-12-02T12:48:12+08:00",
+  "updated_at": "2026-12-02T15:03:11+08:00",
   "version": 1
 }

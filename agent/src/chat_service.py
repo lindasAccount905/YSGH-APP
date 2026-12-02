@@ -302,6 +302,7 @@ class KinTermInjection(BaseModel):
 
     display_name: str = Field("", max_length=40)
     kin_term: str = Field("", max_length=40)
+    preferred_address: str = Field("", max_length=40)
 
 
 class MemorySnapshotInjection(BaseModel):

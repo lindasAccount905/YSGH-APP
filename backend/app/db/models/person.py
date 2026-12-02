@@ -63,6 +63,8 @@ class Person(Base):
     )
     # 中文称呼本期只存用户原话（25D），不反推；整体有效期独立于 D6 每段/事件窗口。
     kin_term: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # P-10：助手该怎么称呼这个人（"老妈"），与 kin_term（用户怎么说）分开存。
+    preferred_address: Mapped[str | None] = mapped_column(String(40), nullable=True)
     valid_from: Mapped[date | None] = mapped_column(Date, nullable=True)
     valid_to: Mapped[date | None] = mapped_column(Date, nullable=True)
 
