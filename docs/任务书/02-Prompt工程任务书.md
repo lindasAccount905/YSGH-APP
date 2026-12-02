@@ -113,6 +113,7 @@
 - **来源**：大厂方案（Prompt 当作代码：版本化、可回滚、可对比）。
 - **现状**：全仓无 `prompt_version` / hash。
 - **验收**：任一回复能反查 prompt 指纹。
+- **落地（2026-12-02）**：`agents/prompt_manifest.py` 分别指纹化 **sp / 角色卡 / 技能 / 工具描述 / 模型**，合成 `manifest_fp`；`/health` 与 `chat_done`、`chat_stream_done` 均带 `sp_fp` + `manifest_fp`。字段名统一 `*_fp`（含 `prompt` 会被 observability 敏感词门禁拒）。6 个单测。
 
 ### P-07 改 prompt 必跑回归，红了不能合
 
@@ -122,6 +123,7 @@
 - **来源**：大厂方案（Prompt CI/CD：golden set + CI + 阈值阻断）。
 - **现状**：有 `run_eval.py`，但没和 prompt 改动绑定。
 - **验收**：sp / 角色卡**字节变更必须显式更新基线**（`--update`，PR 里能看到改了什么）；确定性回放必须绿；**不设措辞类硬阈值**（否定密度只告警）。
+- **落地（2026-12-02）**：`scripts/prompt_gate.py`（`--check/--update/--json`，纯标准库）+ `docs/prompt/prompt_baseline.json`（20 个追踪文件）；接进 `review_agent.py` 的 `prompt_gate`（**阻断级**）。实测：技能文件改一个换行 → exit 1、`review_agent` 红；还原 → 回绿；sp 单字符改动用临时副本验证同样变红。10 个契约测试。
 
 ### P-08 注入红队样本
 
@@ -174,7 +176,15 @@
 
 ---
 
-## 七、这一块不做什么
+## 七、机制落地记录（2026-12-02）
+
+| 项 | 文件 | 验收证据 |
+|---|---|---|
+| P-06 指纹 | `agent/src/agents/prompt_manifest.py` | `agentv3` 6 例；`/health` 五字段非空；日志不触发 `SensitiveFieldError` |
+| P-07 门禁 | `scripts/prompt_gate.py` · `docs/prompt/prompt_baseline.json` · `scripts/review_agent.py` | 干净树 exit 0；技能/ sp 漂移 exit 1 且 `review_agent` 阻断；`--update` 回绿；契约测试 10 例 |
+| 口径备注 | `neg-v1` | 否定词实测 **55 处 / 4.35 每千字**（任务书旧数 48/3.8 是另一套口径）；**只告警、不阻断** |
+
+## 八、这一块不做什么
 
 | 不做 | 为什么 |
 |---|---|
