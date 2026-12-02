@@ -1,6 +1,6 @@
 {
   "files": {
-    "agent/config/agent_llm_config.json": "c96408367f81bcb4163a6ef2e0314bf9690c93bdedb97e3355514d9c88cc7853",
+    "agent/config/agent_llm_config.json": "63022f2f08dfc3290071d5e1ded0e9e7c0b1a529d44a7de3c81035386473d900",
     "agent/config/prompts/README.md": "30dc8e9990ba6a0fdf9b02f503429d6e540414026af029fdebf07e3d89aab9d9",
     "agent/config/prompts/yishu_v3.1_full.md": "f23931be8d7ca8583c250294d09660f042ff61c0a80d9d89808fe2c85b84d1ce",
     "agent/src/skills/find-file/SKILL.md": "0a24c00881d649cd7ce98af3f750b390cf5771ee5f53c6566f03ed5746af0970",
@@ -23,11 +23,11 @@
   },
   "note": "prompt 门禁基线（任务书 02 · P-07）。改动 sp / 角色卡 / 技能 / 工具描述后必须跑 `python3 scripts/prompt_gate.py --update`，并在 PR 里说明改了哪条约束、为什么改、强度有没有降档（strength_change: none/upgrade/downgrade）。",
   "sp": {
-    "chars": 12648,
+    "chars": 12687,
     "negation_pattern": "neg-v1",
-    "negation_per_kchar": 4.35,
+    "negation_per_kchar": 4.34,
     "negation_raw": 55,
-    "sha256": "83bc8d804662584d216bfc211c4145761f999e454a0f137733e53020ddcaca1f"
+    "sha256": "2ec4f9981e7e1f879096826545fa953f88e796091c02b9e68ecb5f8f189434e5"
   },
   "tracked": {
     "explicit": [
@@ -40,6 +40,6 @@
       "agent/src/tools/*.py"
     ]
   },
-  "updated_at": "2026-12-02T15:32:58+08:00",
+  "updated_at": "2026-12-02T15:37:17+08:00",
   "version": 1
 }
