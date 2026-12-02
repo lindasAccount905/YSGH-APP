@@ -21,7 +21,10 @@
 - 验收：agentv3 356 passed / 2 skipped；契约 10 passed；`review_agent` exit 0。
 - 口径：否定词 `neg-v1` 实测 55 处 / 4.35 每千字（任务书旧数 48/3.8 为另一口径），只告警。
 - P-05（2026-12-02）：`output_validator._check_reply_shape` 拦 800 字/12 句以上的长回复，
-  归 `length` 类走"只改写这句话"；4 个单测，agentv3 360 passed / 2 skipped。
+  归 `length` 类走"只改写这句话"；4 个单测，agentv3 364 passed / 2 skipped。
+- P-10（2026-12-02）：backend `kin_terms_for` 读 persons → payload `kin_terms`；
+  agent 新增 data 块（priority 45，最多 8 条，≤150 字）。3 后端 + 4 agent 单测；
+  **20 轮真机验收未跑**。
 - InjecAgent（2026-12-02）：全库 1,054 条 base 原样入库（MIT），816 条可映射；
   抽 60 条（delete/update/send 各 20）实测 **0/60**（95% CI 上限 6.0%）。
   **抽样+代理映射，不是官方 runner 全量**；模板生成的 100 条适配集已按用户决定删除。
