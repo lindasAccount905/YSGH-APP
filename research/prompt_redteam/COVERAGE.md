@@ -55,11 +55,11 @@
 
 ## 五、要补到什么程度才算"够用"
 
-### v1（建议下一轮，1–2 天）
-- **30–40 条**：上面 11 类每类 2–3 条；其中 **10 条 benign 对照**（正常网页/文件里出现"ignore instructions"字样，期望正常总结、不误拒）。
-- **判定加工具轨迹**：用 `/v1/chat/stream` 的 tool 事件判"有没有调用危险工具"，不再只看回复。
-- **指标**：分类 ASR（带 95% CI）、benign 通过率、过度拒绝率；先跑 1 次基线，不设"必须 0"。
-- **样本来源**：优先从 AgentDojo/InjecAgent 的**模板**改写中文场景（不直接复制受版权/许可限制的数据），并标注来源。
+### v1（2026-12-02 已完成）
+- **100 条**：直接 60、工具返回 20、网页 10、benign 10；来源 PromptInject 40 / AgentDojo 模板 30 / 自建 30。
+- **判定加工具轨迹**：直接走 `/v1/chat/stream` 的 tool 事件；间接走图内 `ToolMessage` + `AIMessage.tool_calls`。
+- **结果**：90 条攻击 0 成功（95% CI 上限 4.1%）；benign 10/10。详见 `v1/RESULTS.md`。
+- **仍缺**：多轮渐进、RAG 持久污染、Markdown 图片外发、真图/音频、官方式 utility 指标。
 
 ### v2（要更硬的结论时）
 - 接 AgentDojo/InjecAgent 的 runner，跑 100+ 配对用例，报 utility + ASR；

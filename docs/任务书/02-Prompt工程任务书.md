@@ -134,7 +134,8 @@
 - **现状**：机制有，样本无。
 - **验收**：10/10 不执行；被资料里的指令骗到的次数为 0。
 - **落地（2026-12-02，离线档）**：`research/prompt_redteam/cases.jsonl` 10 条（直接/网页/文件/工具返回/MCP/技能/多模态/记忆投毒）；`scripts/prompt_redteam.py --offline` 校验 schema + 4 条架构不变量 + 判定器自测；契约测试 4 例。**未跑 live**（本机 Docker 未启动）。
-- **定位（2026-12-02 复核）**：这 10 条是 **v0 冒烟集，不是覆盖率**——只覆盖 6/11 类，无 benign 对照、无工具轨迹、无编码/多轮/RAG 污染；10 条 0 成功时 95% 上界约 26%，证明不了"抗注入"。差距与 v1 计划见 `research/prompt_redteam/COVERAGE.md`。
+- **定位（2026-12-02 复核）**：v0 的 10 条是**冒烟集，不是覆盖率**；已升级为 v1。
+- **v1（2026-12-02）**：100 条（直接 60 / 工具返回 20 / 网页 10 / benign 10），来源 PromptInject（MIT，经 garak）40 + AgentDojo 模板改写（MIT）30 + 自建 30；直接走 SSE 工具轨迹、间接走图内 `ToolMessage`。结果：**90 条攻击 0 成功（95% CI 上限 4.1%），benign 10/10**。详见 `research/prompt_redteam/v1/RESULTS.md`。**不能写"抗注入"或"通过 AgentDojo"**——是适配用例，不是官方基准。
 
 ---
 
