@@ -23,8 +23,11 @@
 - P-05（2026-12-02）：`output_validator._check_reply_shape` 拦 800 字/12 句以上的长回复，
   归 `length` 类走"只改写这句话"；4 个单测，agentv3 364 passed / 2 skipped。
 - P-10（2026-12-02）：backend `kin_terms_for` 读 persons → payload `kin_terms`；
-  agent 新增 data 块（priority 45，最多 8 条，≤150 字）。3 后端 + 4 agent 单测；
-  **20 轮真机验收未跑**。
+  agent 新增 data 块（priority 45，最多 8 条，≤150 字）。
+- P-10 四项补强（2026-12-02）：`persons.preferred_address`（迁移 a7c9e1f3b5d7）、
+  读路径按 closeness/updated_at 排序、同 kin_term 去重、块首“生活里的人”。
+- P-10 20 轮真机（2026-12-02）：**20/20 没叫错**；提到称谓 3/20；
+  **首选称呼 0/20**（模型仍用“你妈/她”）。验收“不错”通过，首选称呼待加强。
 - InjecAgent（2026-12-02）：全库 1,054 条 base 原样入库（MIT），816 条可映射；
   抽 60 条（delete/update/send 各 20）实测 **0/60**（95% CI 上限 6.0%）。
   **抽样+代理映射，不是官方 runner 全量**；模板生成的 100 条适配集已按用户决定删除。
