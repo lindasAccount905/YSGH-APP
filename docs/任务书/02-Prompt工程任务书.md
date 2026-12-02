@@ -100,6 +100,7 @@
 - **来源**：大厂方案（结构化输出用 schema 约束，而不是用文字请求）。
 - **现状**：靠 sp 文字要求 + validator 有 7 项检查（但不含长度/形态）。
 - **验收**：超长由 validator 判并触发重写，不靠模型自觉。
+- **落地（2026-12-02）**：`utils/output_validator.py` 新增 `_check_reply_shape`（800 字 / 12 句，**工程阈值**，只拦明显跑飞）；命中归入 `_classify_issues` 的 `length`（可改写），走既有"只改写这句话"路径，不重跑工具链。4 个单测；`agentv3` 360 passed / 2 skipped。**只做长度，不做列表形态**——validator 拿不到陪伴/办事模式，硬判会误伤记忆概览。
 
 ---
 
@@ -183,6 +184,7 @@
 
 | 项 | 文件 | 验收证据 |
 |---|---|---|
+| P-05 形态 | `agent/src/utils/output_validator.py` | 超长命中 → `length` 类 → 改写；4 例单测；agentv3 360 passed |
 | P-06 指纹 | `agent/src/agents/prompt_manifest.py` | `agentv3` 6 例；`/health` 五字段非空；日志不触发 `SensitiveFieldError` |
 | P-07 门禁 | `scripts/prompt_gate.py` · `docs/prompt/prompt_baseline.json` · `scripts/review_agent.py` | 干净树 exit 0；技能/ sp 漂移 exit 1 且 `review_agent` 阻断；`--update` 回绿；契约测试 10 例 |
 | P-08 红队（离线） | `research/prompt_redteam/cases.jsonl` · `scripts/prompt_redteam.py` | 10 条 schema OK；4 条架构不变量 OK；判定器 4 例自测 OK；契约测试 4 例；live 待 Docker 启动 |

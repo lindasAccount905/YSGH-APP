@@ -47,6 +47,12 @@ _EMPATHY_MARKER = "没有接住对方说的事"
 #: 报"存/记"完成态的 issue 前缀。
 _CONFIRM_MARKER = "报了“存/记”的完成态"
 
+#: 回复形态（P-05）：只拦"明显跑飞"，不替代 sp 的语气要求。
+#: 800 字 / 12 句是**工程阈值**（不是论文值）；先抓长文，稳定后再收紧。
+_MAX_REPLY_CHARS = 800
+_MAX_REPLY_SENTENCES = 12
+_SHAPE_MARKER = "回复过长"
+
 
 def _classify_issues(issues: str) -> tuple[bool, str]:
     """把校验失败原因分级：可重试（纯输出形态）/ 不可重试（副作用已发生）。
@@ -63,6 +69,8 @@ def _classify_issues(issues: str) -> tuple[bool, str]:
         return True, "empathy"
     if _CONFIRM_MARKER in text:
         return True, "style"
+    if _SHAPE_MARKER in text:
+        return True, "length"
     return True, "output_shape"
 
 
@@ -640,6 +648,11 @@ class OutputValidator:
         if failure_issue:
             issues.append(failure_issue)
 
+        # 10. 回复形态（P-05）：超长由 validator 判并触发改写，不靠模型自觉
+        shape_issue = self._check_reply_shape(ai_reply)
+        if shape_issue:
+            issues.append(shape_issue)
+
         if issues:
             issue_text = "；".join(issues)
             logger.warning(f"输出校验未通过: {issue_text}")
@@ -647,6 +660,25 @@ class OutputValidator:
 
         logger.info("输出校验通过")
         return True, ""
+
+    def _check_reply_shape(self, text: str) -> str:
+        """P-05：只拦"明显跑飞"的长回复（800 字 / 12 句，工程阈值）。
+
+        为什么放在 validator 而不是 sp：sp 里写"短一点"是请求，模型可以不听；
+        这里是**确定性兜底**——命中就走已有的"只改写这句话"路径，不重跑工具链。
+        只做长度，不做"能不能列清单"：陪伴/办事两种模式的形态不同，validator
+        拿不到模式，硬判会误伤"记忆概览"这类合法列表。
+        """
+        if not text:
+            return ""
+        chars = len(text)
+        sentences = len(re.findall(r"[。！？!?]+", text))
+        if chars > _MAX_REPLY_CHARS or sentences > _MAX_REPLY_SENTENCES:
+            return (
+                f"{_SHAPE_MARKER}（{chars} 字 / {sentences} 句）："
+                "压到 3–5 句以内，先给结论，删掉解释和重复"
+            )
+        return ""
 
     def _check_format_compliance(self, text: str) -> str:
         """检查回复中是否包含禁展示字段"""
