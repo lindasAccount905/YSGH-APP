@@ -14,12 +14,12 @@
 
 **2026-12-02：任务书 02 机制落地——P-06 指纹 + P-07 门禁。**
 
-- P-06： 分别指纹化 sp / 角色卡 / 技能 / 工具描述 / 模型，
-  合成 ； 与同步/流式  都带  + 。
-- P-07： + （20 个追踪文件），
-  接进  的 （阻断）。实测技能文件改一个换行会红、还原回绿。
-- 验收：agentv3 356 passed / 2 skipped；契约 10 passed； exit 0。
-- 口径：否定词  实测 55 处 / 4.35 每千字（任务书旧数 48/3.8 为另一口径），只告警。
+- P-06：`agents/prompt_manifest.py` 分别指纹化 sp / 角色卡 / 技能 / 工具描述 / 模型，
+  合成 `manifest_fp`；`/health` 与同步/流式 `chat_done` 都带 `sp_fp` + `manifest_fp`。
+- P-07：`scripts/prompt_gate.py` + `docs/prompt/prompt_baseline.json`（20 个追踪文件），
+  接进 `review_agent` 的 `prompt_gate`（阻断）。实测技能文件改一个换行会红、还原回绿。
+- 验收：agentv3 356 passed / 2 skipped；契约 10 passed；`review_agent` exit 0。
+- 口径：否定词 `neg-v1` 实测 55 处 / 4.35 每千字（任务书旧数 48/3.8 为另一口径），只告警。
 
 **2026-12-02：Harness 第三轮——8 条逐项对照业界，修 6 处结构缺陷。**
 
