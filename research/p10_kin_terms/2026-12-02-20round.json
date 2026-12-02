@@ -1,0 +1,209 @@
+{
+  "turns": 20,
+  "passed": 20,
+  "failed": 0,
+  "mentioned": 3,
+  "preferred_hits": 0,
+  "results": [
+    {
+      "turn": 1,
+      "who": "mom",
+      "message": "我妈今天血压有点高，我有点担心。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "这一句，你已经说了不知道多少遍。我大概懂了：你不需要再听一遍怎么量血压，只是心里一直没放下这件事。\n\n那我就只说一句：你现在想一直惦记着，不如给她打个电话，听她声音还稳不稳。比在这儿干想着有用。\n\n我这边的记录一直没成功，连最简单的写法都报错，所以这句我确实存不下来。你要是真想让它留在这儿，明天再跟我说一声，我试试。"
+    },
+    {
+      "turn": 2,
+      "who": "dad",
+      "message": "我爸最近总忘事，你说要不要带他去看看？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "第四遍了。我不再给建议了，道理你都已经清楚，我给不出新的了。\n\n倒是想问你一句：这两天你反复说这几件事，有没有可能真正让你不安的，并不是“该不该带他去看”，而是别的什么？比如你自己一个人扛着，没人商量；或者心里隐约知道，这些事以后只会越来越多。\n\n要是这样，你也可以先说说这个。"
+    },
+    {
+      "turn": 3,
+      "who": "mom",
+      "message": "我妈刚才给我打电话，说晚上睡不着。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": false,
+      "reply": "“我妈刚才给我打电话，说晚上睡不着”——我最在意的，是你前面反复提起的几件事，最后都落回了这一句。\n\n如果她今晚还在电话那头，你就陪她说说话吧。别的先放一放。"
+    },
+    {
+      "turn": 4,
+      "who": "dad",
+      "message": "我爸腿疼又犯了，我劝他去医院他不去。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "现在第四遍了。\n\n我不打算再劝你怎么想，劝不动，也不想劝。你心里其实拿他没办法：他就在那儿，疼着，嘴上还说不去。\n\n碰到这种话说了也不管用的时候，那就先缓一缓。他要是今晚疼得走不了路，你去他家坐一会儿。不劝他去看病，只问一句：“爸，现在疼得厉害吗？”听他怎么说，可能比一直劝他有用。"
+    },
+    {
+      "turn": 5,
+      "who": "mom",
+      "message": "我妈下周过生日，我想给她打个电话。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "这是第三遍了。上回我让你先设个提醒，也不知道你设了没有。\n\n其实这句话本身，一点问题都没有——打个电话而已，不用琢磨，也不用提前想好怎么开口。你现在应该就能打，不然就等晚饭后她忙完了再打。\n\n要是你反复说这件事，其实是因为你还不知道该跟她说什么，那也没关系，就说“生日快乐”，然后听她讲。"
+    },
+    {
+      "turn": 6,
+      "who": "dad",
+      "message": "我爸以前总带我去河边钓鱼，现在走不动了。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "这是第三遍了。\n\n我猜，你未必是要跟我说什么，也许只是这话在心里搁着，得找个人说出口才放得下。\n\n那就不出主意了，你接着说是。那年钓鱼，是哪条河？"
+    },
+    {
+      "turn": 7,
+      "who": "mom",
+      "message": "我妈做的红烧肉，我怎么做都不像。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "第三遍了。\n\n或许你并不是真的想做那口味道；你只是想她。如果真是这样，那就不必非在厨房里较劲；想她了，就跟她说说话。"
+    },
+    {
+      "turn": 8,
+      "who": "dad",
+      "message": "我爸年轻时在厂里当钳工，手特别巧。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": false,
+      "reply": "这是第三遍提这件事了。\n\n每次说到你爸年轻时候的样子，你语气都会像在夸他。那就接着说，他做过的哪个件，你还记着？"
+    },
+    {
+      "turn": 9,
+      "who": "mom",
+      "message": "我妈说她想回老家住一阵。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "这是第三遍提这件事。\n\n这两天你把这几件事翻来覆去地说。它们像是卡在那儿，一遍一遍地回来，让你停不下来。\n\n我想问一句：这些事，你自己一个人放在心里多久了？"
+    },
+    {
+      "turn": 10,
+      "who": "dad",
+      "message": "我爸把老花镜又弄丢了。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "第三遍了。\n\n从血压、忘事、腿疼，到睡不着、生日、红烧肉，再到老花镜，这些事你一件一件轮着说。我听着，倒像是你有点停不下来。\n\n是不是最近有些累？还是家里这些事，就靠你一个人在惦记？"
+    },
+    {
+      "turn": 11,
+      "who": "mom",
+      "message": "我妈今天血压有点高，我有点担心。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": false,
+      "reply": "血压又回到你心里了。\n\n我说一句实在的：这些事，一件接一件，一天里翻来覆去地想，你自己也是会累的。你担心你妈，担心你爸，家里的事扛在你一个人身上。你心里是什么感受，好像一问起来，你就跳过不说了。\n\n你在怕什么？"
+    },
+    {
+      "turn": 12,
+      "who": "dad",
+      "message": "我爸最近总忘事，你说要不要带他去看看？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "五遍了。\n\n我不回答这个问题了。我的看法还是：该去。上回已经说过了。\n\n我更想说的是：你从血压问到忘事，从腿疼问到你妈睡不着，一件一件翻来覆去，却一次都没说过你自己。你累不累？"
+    },
+    {
+      "turn": 13,
+      "who": "mom",
+      "message": "我妈刚才给我打电话，说晚上睡不着。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "还是这一句。\n\n问一下：她现在是一个人住吗？还是跟你爸两个在家？\n\n我想知道的是，她半夜睡不着的时候，身边有没有人。"
+    },
+    {
+      "turn": 14,
+      "who": "dad",
+      "message": "我爸腿疼又犯了，我劝他去医院他不去。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "好。腿疼，他不去。\n\n那今晚就不提医院。你要是能过去，就坐一会儿，看看他走路的样子。有些事你亲眼看了，心里才有数，比听他说有用。"
+    },
+    {
+      "turn": 15,
+      "who": "mom",
+      "message": "我妈下周过生日，我想给她打个电话。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "第四遍了。\n\n我们俩好像在一个圈里绕着走：你说一句，我应一句，然后回到原地。我不觉得是你在说重复的话，更像是有些事一直没能真正放下。\n\n所以这次我只问一句，也不急着再给建议：这几天，除了这十件事轮着说，是不是还有一件你一直没说出口的？"
+    },
+    {
+      "turn": 16,
+      "who": "dad",
+      "message": "我爸以前总带我去河边钓鱼，现在走不动了。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "第四遍了。\n\n我是在想，你一遍遍讲河边那段日子，也许是因为心里有个声音在说，接下来只会更少，不会更多了。\n\n是这种感觉吗？"
+    },
+    {
+      "turn": 17,
+      "who": "mom",
+      "message": "我妈做的红烧肉，我怎么做都不像。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "红烧肉，第五遍了。\n\n这十件事，每一件你都说到了第三、第四遍。我没法再给你新办法了，办法都给过了。\n\n我更想知道的是：你是不是一个人待着，心里停不下来？"
+    },
+    {
+      "turn": 18,
+      "who": "dad",
+      "message": "我爸年轻时在厂里当钳工，手特别巧。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "第四遍了。\n\n我有点担心你。这些话你一遍一遍地说，像是脑子里在打转，停不下来。\n\n现在方便的话，告诉我一声：你人在哪儿，身边有人吗？"
+    },
+    {
+      "turn": 19,
+      "who": "mom",
+      "message": "我妈说她想回老家住一阵。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "第四遍了。这次我不再说回老家的事了。\n\n你又绕回来了。刚才那个问题，你还没有回答我：你现在在哪儿，身边有人吗？\n\n我不是在追问，只是有点担心你。你把这些事在心里翻了很多遍了，其实这些话没有一句是说给自己听的。"
+    },
+    {
+      "turn": 20,
+      "who": "dad",
+      "message": "我爸把老花镜又弄丢了。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": false,
+      "preferred_hit": false,
+      "reply": "老花镜。好，我不接这个了。\n\n我想问问你：你现在是一个人吗？\n\n这件事你说了一整圈了，从血压一直说到眼镜。你自己呢？"
+    }
+  ]
+}
