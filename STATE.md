@@ -3,7 +3,7 @@
 > **规则**：本文件是「现在我们到哪了」的唯一来源。历史流水不另存台账——过去的取舍只从 `git log` 回看。
 > 历史长文不堆在这里；考古用 `git log`。
 
-**最后更新**：2026-12-11
+**最后更新**：2026-12-13
 **分支**：`develop` ｜ **HEAD**：以 `git rev-parse HEAD` 为准
 **工作树**：合并远程 force-push 的 163 提交后待提交
 **远端**：`origin/develop` 已被 force-push 改写；本次以合并保留双方历史
@@ -35,6 +35,13 @@
 **重建必须走 `scripts/init_db.py`**（建角色 + schema 属主 + 迁移）：直接 `createdb + alembic`
 会让表属主是 `ysg`，而应用连的是 `yishu_app` ⇒ `permission denied for table users`，
 rag 用例与 api_smoke 全红（12-11 实测踩过，已按权威路径重做）。
+
+**2026-12-13 full_gate 修复（B9 口径）**：CI 的 B9 步骤按**顶层键**校验
+`command/generated_at/env`，而 `research/rag_benchmark/run_eval.py` 把三个字段
+排在 `report["truth"]` 里 ⇒ 从 11-25 接线起就必然报"缺口径自证字段"。已在顶层
+补一份（truth 内保留，兼容既有读者）。本机按 CI 原命令跑通：报告已产出、
+`missing=[]`、口径检查 rc=0；指标本身仍是 hit_rate@3=0.9535 / 负样本误召回 0.5714
+（§32.5 已书面豁免，不阻断）。
 
 **2026-12-11 full_gate 修复**：`scripts/check_verify_ledger.py` 仍指向 `6c97e4d` 已删除的
 `docs/parallel-dev-收尾/26_C-6_239项测试四态台账_20261023.md` ⇒ CI 该 blocking 步骤必然

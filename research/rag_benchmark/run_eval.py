@@ -671,6 +671,12 @@ def _run_truth_eval(args, report: dict) -> dict:
             or (d.get("kind") == "placeholder" and d.get("behavior_acc") == 0.0)
         ]
     report["truth"] = truth_block
+    # 口径自证**顶层也放一份**：CI 的 B9 步骤（.github/workflows/ci.yml）按顶层键
+    # 校验 command/generated_at/env，而这三个字段按评测分块排在 truth 里 ⇒ 两边
+    # 从 2026-11-25 接线起就没对上，报告再新也会被判"缺口径"。保留 truth 内的一份
+    # 以兼容既有读者，顶层这份供门禁读取。
+    for _key in ("command", "generated_at", "env"):
+        report[_key] = truth_block[_key]
     hr_txt = (f"hit_rate@3={hr3}（门禁 ≥{GATE['hit_rate@3']}）" if n_q
               else "hit_rate@3 无法判定（n_queries=0，没有可测查询）")
     neg_txt = (f"负样本误召回率={neg_rate}（{neg_fp_n}/{neg_n}）" if neg_n
