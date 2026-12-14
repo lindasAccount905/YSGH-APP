@@ -137,6 +137,7 @@ class AgentPersonCreate(_Strict):
     birth_date: date | None = None
     notes: str = Field(default="", max_length=2000)
     kin_term: str | None = Field(default=None, max_length=80)
+    preferred_address: str | None = Field(default=None, max_length=40)
     origin: str = Field(default="other_unknown", max_length=24)
     type_label: list[str] = Field(default_factory=list, max_length=10)
     closeness: int | None = Field(default=None, ge=0, le=9)
@@ -159,6 +160,7 @@ class AgentPerson(_Strict):
     source: str = "user"
     confidence: float = 1.0
     kin_term: str | None = None
+    preferred_address: str | None = None
     origin: str = "other_unknown"
     type_label: list[str] = Field(default_factory=list)
     closeness: int | None = None

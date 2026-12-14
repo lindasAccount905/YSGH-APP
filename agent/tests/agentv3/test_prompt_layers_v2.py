@@ -144,8 +144,7 @@ def v2() -> SimpleNamespace:
     assembler_cls = _pick_attr(layers, ("PromptAssembler", "Assembler")) if layers else None
     # agent 侧镜像视图优先（装配器的真实入参形状）；backend cards.py 同名结构兜底。
     view_cls = (
-        _pick_attr(layers, ("PromptPersonaView",))
-        or _pick_attr(cards_mod, ("PromptPersonaView",))
+        _pick_attr(layers, ("PromptPersonaView",)) or _pick_attr(cards_mod, ("PromptPersonaView",))
         if (layers or cards_mod)
         else None
     )
@@ -179,9 +178,7 @@ def v2() -> SimpleNamespace:
         errors.append(f"读取 config sp 失败: {exc}")
 
     if errors:
-        pytest.fail(
-            "上下文组装重构 v2 装配层契约未落盘（预期红，非测试缺陷）：" + " | ".join(errors)
-        )
+        pytest.fail("上下文组装重构 v2 装配层契约未落盘（预期红，非测试缺陷）：" + " | ".join(errors))
 
     return SimpleNamespace(
         assembler_cls=assembler_cls,
@@ -220,9 +217,7 @@ class TestPersonaIsFirstWholeBlock:
             head = prompt[:pos]
             for layer, needles in _LAYER_KEYWORDS.items():
                 hit = _first_index(head, needles)
-                assert hit < 0, (
-                    f"{role_id}: 基座层[{layer}]出现在人格段之前 —— 人格不是第一段"
-                )
+                assert hit < 0, f"{role_id}: 基座层[{layer}]出现在人格段之前 —— 人格不是第一段"
             # display_name 必须在人格段附近（第一段确立"谁在场"）
             assert str(_f(card, "display_name")) in prompt[: pos + len(persona)]
             # 第一段边界 = 人格段结束处（健壮：不依赖基座标题的具体文案）
@@ -231,9 +226,7 @@ class TestPersonaIsFirstWholeBlock:
         # Assert —— 七张卡第一段两两不同
         assert len(set(first_blocks)) == 7, "七张卡装配出的第一段必须两两不同"
 
-    def test_no_injection_still_uses_default_card_without_leaking_empty_identity(
-        self, v2: SimpleNamespace
-    ) -> None:
+    def test_no_injection_still_uses_default_card_without_leaking_empty_identity(self, v2: SimpleNamespace) -> None:
         """无 persona 入参时不崩、不空身份、不泄漏侧信道字段。"""
         # Arrange —— 给默认卡的 view（无注入由 backend 回落，此处验证装配器形状契约）
         card = _card(v2, "gentle-friend")
@@ -265,9 +258,7 @@ class TestNoEnglishMetadataLeak:
     _OLD_LABELS = ("【本轮角色标识】", "【角色卡版本】", "【本轮人设】")
 
     @pytest.mark.parametrize("role_id", _ROLE_IDS)
-    def test_no_role_id_or_legacy_labels_in_full_prompt(
-        self, v2: SimpleNamespace, role_id: str
-    ) -> None:
+    def test_no_role_id_or_legacy_labels_in_full_prompt(self, v2: SimpleNamespace, role_id: str) -> None:
         # Arrange
         card = _card(v2, role_id)
         view = _view_from_card(v2, card)
@@ -293,7 +284,7 @@ class TestNoEnglishMetadataLeak:
         # Arrange / Act
         import inspect
 
-        fn = getattr(v2.assembler_cls, "assemble")
+        fn = v2.assembler_cls.assemble
         params = list(inspect.signature(fn).parameters)
 
         # Assert
@@ -342,9 +333,7 @@ class TestLayerOrder:
                 f"层序错误：{earlier}({positions[earlier]}) 应早于 {later}({positions[later]})"
             )
 
-    def test_profile_prohibition_is_in_non_overridable_boundary_layer(
-        self, v2: SimpleNamespace
-    ) -> None:
+    def test_profile_prohibition_is_in_non_overridable_boundary_layer(self, v2: SimpleNamespace) -> None:
         """画像'未授权不许推断'禁令必须在 2.1 不可覆盖层，不能只在画像层。"""
         # Arrange
         prompt = self._prompt(v2)
@@ -360,9 +349,7 @@ class TestLayerOrder:
         # Assert —— 禁令存在，且落在【不可协商】层内部（不靠总闸里的提及定位）
         assert ban_pos >= 0, "缺少'画像未授权/不足时禁止推断'的禁令"
         assert boundary_pos >= 0 and boundary_end >= 0
-        assert boundary_pos < ban_pos < boundary_end, (
-            "画像禁令必须在【不可协商】层内，不能下沉到【这一轮】之后"
-        )
+        assert boundary_pos < ban_pos < boundary_end, "画像禁令必须在【不可协商】层内，不能下沉到【这一轮】之后"
 
     def test_relationship_note_sits_between_profile_and_brief(self, v2: SimpleNamespace) -> None:
         """relationship_note 定位第 4.1 位：画像之后、七段 brief 之前。"""
@@ -376,9 +363,7 @@ class TestLayerOrder:
 
         # Assert
         assert digest_pos >= 0 and note_pos >= 0 and brief_pos >= 0
-        assert digest_pos < note_pos < brief_pos, (
-            "relationship_note 必须位于画像（3）之后、七段 brief（4.2）之前"
-        )
+        assert digest_pos < note_pos < brief_pos, "relationship_note 必须位于画像（3）之后、七段 brief（4.2）之前"
 
 
 # ===========================================================================
@@ -399,13 +384,9 @@ class TestBriefOrderAndCoverageDeclaration:
             assert pos >= 0, f"brief 段 {key} 未出现"
         # Assert —— 组内新序 heard→sure→sees→need→avoids→begins→how_much
         for earlier, later in zip(_BRIEF_ORDER, _BRIEF_ORDER[1:]):
-            assert positions[earlier] < positions[later], (
-                f"brief 顺序错误：{earlier} 应早于 {later}（设计 §5.1）"
-            )
+            assert positions[earlier] < positions[later], f"brief 顺序错误：{earlier} 应早于 {later}（设计 §5.1）"
 
-    def test_no_meta_coverage_declaration_and_structure_takes_over(
-        self, v2: SimpleNamespace
-    ) -> None:
+    def test_no_meta_coverage_declaration_and_structure_takes_over(self, v2: SimpleNamespace) -> None:
         """档1：317 字收尾声明已删除，优先级改由两处段首自述承担。
 
         旧契约要求「完全不可推翻 / 可覆盖 / 身份不参与覆盖」四条逐项存在；
@@ -456,9 +437,7 @@ class TestStyleTravelsWithCard:
         # Arrange / Act / Assert —— 直接在装配输入 sp 上断言，避免第 1 段人格卡的名字干扰
         for card in v2.cards:
             name = str(_f(card, "display_name"))
-            assert name and name not in v2.base_sp, (
-                f"基座 sp 残留角色卡名 {name!r} —— 切卡会双重身份穿帮（设计 P0-3）"
-            )
+            assert name and name not in v2.base_sp, f"基座 sp 残留角色卡名 {name!r} —— 切卡会双重身份穿帮（设计 P0-3）"
         assert "忆光" not in v2.base_sp, "基座残留'忆光'（原稿身份未迁出人格卡）"
 
     def test_base_has_no_conflicting_default_style_words(self, v2: SimpleNamespace) -> None:
@@ -474,9 +453,7 @@ class TestStyleTravelsWithCard:
             "适时使用emoji",
             "适时使用 emoji",
         ):
-            assert style_word not in prompt, (
-                f"基座仍有冲突风格词 {style_word!r}（应随人格卡走，设计 §4.1）"
-            )
+            assert style_word not in prompt, f"基座仍有冲突风格词 {style_word!r}（应随人格卡走，设计 §4.1）"
 
 
 # ===========================================================================
@@ -485,9 +462,7 @@ class TestStyleTravelsWithCard:
 
 
 class TestOversizedPersonaGuard:
-    def test_oversized_persona_fails_closed_not_silently_truncated(
-        self, v2: SimpleNamespace
-    ) -> None:
+    def test_oversized_persona_fails_closed_not_silently_truncated(self, v2: SimpleNamespace) -> None:
         # Arrange —— 超出 1200 且开头带可辨识锚点
         anchor = "超长人格开头锚点"
         long_text = anchor + "这是一段很长的人设文案" * 130
@@ -508,9 +483,9 @@ class TestOversizedPersonaGuard:
 
         # Assert —— 未抛异常时，必须显式告警且绝不静默塞入截断文本
         assert long_text not in prompt, "超长人设整段进入 prompt —— 护栏未生效"
-        assert any(
-            word in prompt for word in ("告警", "警告", "超限", "WARN", "过长", "截断", "截断告警")
-        ), "超长人设被静默截断（无告警）—— 正是要防的'210行塞进卡被砍到57行'事故"
+        assert any(word in prompt for word in ("告警", "警告", "超限", "WARN", "过长", "截断", "截断告警")), (
+            "超长人设被静默截断（无告警）—— 正是要防的'210行塞进卡被砍到57行'事故"
+        )
 
     def test_guard_does_not_reject_normal_sized_cards(self, v2: SimpleNamespace) -> None:
         """护栏不能误伤：七张正常卡都应能装配出非空 prompt。"""

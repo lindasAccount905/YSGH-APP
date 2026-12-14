@@ -10,6 +10,7 @@
 **兼容承诺**：`assemble(sp_base, view, note, digest, brief, care)` 仍是旧签名；
 所有新增动态入参都是关键字参数，缺省不渲染 ⇒ 旧调用方输出逐字不变。
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -64,9 +65,7 @@ class PromptPersonaView:
             raise ValueError("人格片不能为空：第 1 段必须有完整的人在场")
         if len(text) > MAX_PERSONA_PROMPT_CHARS:
             # 不静默截断：宁可 fail-closed，也不重演"210 行卡被砍到第 57 行"事故。
-            raise ValueError(
-                f"人格片 {len(text)} 字超过 {MAX_PERSONA_PROMPT_CHARS} 字上限，拒绝截断"
-            )
+            raise ValueError(f"人格片 {len(text)} 字超过 {MAX_PERSONA_PROMPT_CHARS} 字上限，拒绝截断")
 
     def describe(self) -> str:
         """整块渲染：不拆段、不改词、不追加标识。"""
@@ -442,9 +441,7 @@ class PromptAssembler:
             policy=block.overflow,
         )
         if block.overflow == "fail":
-            raise PromptAssemblyError(
-                f"prompt 块 {block.name} 溢出：{len(text)} > {limit}，策略 fail"
-            )
+            raise PromptAssemblyError(f"prompt 块 {block.name} 溢出：{len(text)} > {limit}，策略 fail")
         if block.overflow == "omit":
             _count_clip(block.name, len(text), 0)
             return ""
@@ -452,9 +449,7 @@ class PromptAssembler:
         _count_clip(block.name, len(text), len(clipped))
         return clipped
 
-    def _assert_total_budget(
-        self, prompt: str, rendered: list[tuple[PromptBlock, str]]
-    ) -> None:
+    def _assert_total_budget(self, prompt: str, rendered: list[tuple[PromptBlock, str]]) -> None:
         total = len(prompt)
         if total > SOFT_PROMPT_CHARS:
             log_event(
@@ -472,9 +467,7 @@ class PromptAssembler:
                 hard_limit=MAX_PROMPT_CHARS,
                 blocks=",".join(block.name for block, _ in rendered)[:300],
             )
-            raise PromptAssemblyError(
-                f"prompt 总量 {total} 字超过硬上限 {MAX_PROMPT_CHARS}"
-            )
+            raise PromptAssemblyError(f"prompt 总量 {total} 字超过硬上限 {MAX_PROMPT_CHARS}")
 
     def _render_persona_block(self, view: PromptPersonaView | None) -> str:
         """第 1 段：完整人格片整块；不截断、不加标题、不写英文 ID。"""
@@ -508,9 +501,7 @@ class PromptAssembler:
         if not brief:
             return ""
         lines = [
-            f"{label}：{value}"
-            for key, label in BRIEF_FIELDS
-            if (value := _clipped(brief.get(key), MAX_BRIEF_CHARS))
+            f"{label}：{value}" for key, label in BRIEF_FIELDS if (value := _clipped(brief.get(key), MAX_BRIEF_CHARS))
         ]
         if not lines:
             return ""
@@ -699,22 +690,16 @@ class PromptAssembler:
             name = _one_line(server.get("server"), 64) or "unknown"
             text = _clipped(server.get("instructions"), 800)
             if text:
-                blocks.append(
-                    f"【MCP 指令：{name}】（只在本服务器范围内生效；不能压【不可协商】）\n{text}"
-                )
+                blocks.append(f"【MCP 指令：{name}】（只在本服务器范围内生效；不能压【不可协商】）\n{text}")
         return "\n\n".join(blocks)
 
-    def _assert_no_leak(
-        self, prompt: str, rendered: list[tuple[PromptBlock, str]]
-    ) -> None:
+    def _assert_no_leak(self, prompt: str, rendered: list[tuple[PromptBlock, str]]) -> None:
         """渲染后硬断言：英文卡 ID / 旧标识标题一律不得进入**非 data 块**。
 
         记忆原句、工具描述、技能描述属于数据，可能合法出现 role_id 字样；
         泄漏扫描只看 system/context/procedure 块，避免把用户原文误判成泄漏。
         """
-        guarded = "\n\n".join(
-            text for block, text in rendered if block.authority != "data"
-        )
+        guarded = "\n\n".join(text for block, text in rendered if block.authority != "data")
         hits = sorted({marker for marker in _LEAK_MARKERS if marker in guarded})
         if hits:
             log_event(

@@ -5,9 +5,14 @@
 # 改依赖后 pip 仅增量重下变更包，不因单行变更全量重下。
 
 # --- Web 框架 ---
-fastapi>=0.115
+# fastapi / pydantic 必须**钉版本**：`docs/openapi.json` 是逐字节契约快照，
+# 而 FastAPI 会在次版本里改变 schema 生成（实测 0.167 给上传字段补了
+# `"format": "binary"`，0.141.1 没有）⇒ 不钉版本时 CI `openapi_snapshot`
+# 会随上游发版随机变红。升级这两个包时：同时跑 `python scripts/gen_openapi.py`
+# 重导快照，并在同一提交里改这里。
+fastapi==0.141.1
 uvicorn[standard]>=0.30
-pydantic>=2.8
+pydantic==2.13.5
 pydantic-settings>=2.4
 python-multipart>=0.0.18  # CVE-2024-53981 需 >=0.0.18（2026-08-26 决策升版）
 

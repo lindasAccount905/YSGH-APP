@@ -88,9 +88,7 @@ class TestPersonaIsTheFirstParagraph:
         card = CARD_BY_ID[role_id]
         prompt = _prompt(role_id)
         first = prompt.split("\n\n", 1)[0]
-        assert first == card.persona_prompt.strip(), (
-            f"{role_id}: 第 1 段不是完整人格片原文（可能被截断/加了标题）"
-        )
+        assert first == card.persona_prompt.strip(), f"{role_id}: 第 1 段不是完整人格片原文（可能被截断/加了标题）"
         assert len(first) <= 1200
         assert card.persona_prompt.strip() in prompt
 
@@ -184,9 +182,7 @@ class TestRealAgentEntryPoint:
             response_brief=ResponseBriefInjection(**BRIEF),
         )
         ctx = _chat_context("chat", req, "u-qa", "u-qa")
-        prompt = agent_core._assemble_prompt(
-            BASE, ctx.get("persona"), ctx.get("response_brief")
-        )
+        prompt = agent_core._assemble_prompt(BASE, ctx.get("persona"), ctx.get("response_brief"))
         assert prompt.split("\n\n", 1)[0] == card.persona_prompt.strip()
         assert card.role_id not in prompt
         assert BRIEF["message_id"] not in prompt
@@ -244,11 +240,7 @@ class TestEvidenceAnchorNeverLeaks:
         assert BRIEF_HEADER not in prompt
         # v3.1 基座自己以【这一轮】收尾；没有 317 字的「本轮说明的适用边界」元话语。
         # 不逐字断言末句——那是把文案当契约，改一句就红，没有守护价值。
-        heads = [
-            ln.split("】")[0] + "】"
-            for ln in prompt.splitlines()
-            if ln.startswith("【")
-        ]
+        heads = [ln.split("】")[0] + "】" for ln in prompt.splitlines() if ln.startswith("【")]
         assert heads[0] == "【情境】"
         assert heads[-1] == "【这一轮】"
         assert "本轮说明的适用边界" not in prompt

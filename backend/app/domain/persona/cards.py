@@ -6,9 +6,9 @@
 
 from app.domain.persona.service import (
     MAX_PERSONA_PROMPT_CHARS,
+    PERSONA_CARD_VERSION,
     PERSONA_CARDS,
     PERSONA_CARDS_BY_ID,
-    PERSONA_CARD_VERSION,
     AuditPersonaMeta,
     PersonaCard,
     PromptPersonaView,

@@ -281,8 +281,7 @@ class MemoryManager:
             with pool.connection() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT thread_id FROM checkpoints "
-                        "WHERE thread_id = %s OR thread_id LIKE %s",
+                        "SELECT thread_id FROM checkpoints WHERE thread_id = %s OR thread_id LIKE %s",
                         (user_id, f"{user_id}:%"),
                     )
                     thread_ids = [str(row[0]) for row in cur.fetchall()]

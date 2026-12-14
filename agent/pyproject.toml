@@ -87,6 +87,21 @@ ignore = [
     "BLE001",
 ]
 
+[tool.ruff.lint.isort]
+# `X as X` 是显式重导出；合并回一个 import 块，避免被拆成十段
+combine-as-imports = true
+
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+# 测试用它自己的固定时钟/占位 token、/tmp 工作区、临时 SQL 拼接，不是生产误用
+# （与根仓研究目录同口径）；E402 是测试先设环境再 import 的固定写法。
+"tests/**" = ["S101", "S106", "DTZ001", "DTZ005", "DTZ011", "B015", "B017",
+              "S108", "S608", "S104", "PLW0108", "B023", "B905", "B007", "E402"]
 "scripts/probe_model.py" = ["E402"]  # must load the target env before importing provider settings
+# agents/ 的 sha1 是确定性缓存键（非安全哈希）；/tmp 是默认产物目录；模块级单例/预算表
+"src/agents/**" = ["S324", "S108", "PLW0603", "PLW0602", "S110", "E402"]
+"src/adapters/lingqu/gateway.py" = ["E402"]  # 先加载环境再 import 目录/凭据
+"src/chat_service.py" = ["E402", "S110"]     # 同上；容错分支有意不打断主链
+"src/llm_provider.py" = ["S105"]             # 网关 URL / Token 前缀常量，不是口令
+"src/storage/database/db.py" = ["PLW0603"]   # 引擎/会话工厂模块级单例
+"src/storage/memory/memory_saver.py" = ["PLW0603", "PLW0602"]  # 记忆管理器单例
+"src/utils/output_validator.py" = ["S110"]   # 校验兜底：坏分支不阻断主链

@@ -6,11 +6,9 @@
 from types import SimpleNamespace
 from unittest.mock import patch
 
-import pytest
-
 from app.api.contents import batch_import_contents
 from app.core.errors import ApiError
-from app.schemas.content import BatchImportItemResult, BatchImportRequest, ContentCreate
+from app.schemas.content import BatchImportRequest, ContentCreate
 
 
 def _req(n=3, aggregation=True):

@@ -3,6 +3,7 @@
 不联网：用 SimpleNamespace 替身替换 `get_backend_client`，只验证
 「字段投影 / 既有上限 / 失败按态说话」这三件模型真正依赖的事。
 """
+
 from __future__ import annotations
 
 import json

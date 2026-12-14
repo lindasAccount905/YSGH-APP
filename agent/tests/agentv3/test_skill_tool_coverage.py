@@ -16,6 +16,7 @@
 
 这条测试只读文件、不 import 运行时代码：不依赖 app/DB/网络，纯 unit。
 """
+
 from __future__ import annotations
 
 import ast
@@ -60,10 +61,7 @@ def _tool_names() -> set[str]:
 
 
 def _skill_texts() -> dict[str, str]:
-    return {
-        path.parent.name: path.read_text(encoding="utf-8")
-        for path in sorted(SKILLS_DIR.glob("*/SKILL.md"))
-    }
+    return {path.parent.name: path.read_text(encoding="utf-8") for path in sorted(SKILLS_DIR.glob("*/SKILL.md"))}
 
 
 def _mentioned(tool: str, skill_text: str) -> bool:
@@ -103,9 +101,7 @@ def test_whitelist_entries_are_real_and_actually_uncovered():
     assert not stale, f"白名单里有不存在的工具名: {stale}"
 
     redundant = [
-        name
-        for name in INTENTIONAL_NO_SKILL_TRIGGER
-        if any(_mentioned(name, text) for text in skills.values())
+        name for name in INTENTIONAL_NO_SKILL_TRIGGER if any(_mentioned(name, text) for text in skills.values())
     ]
     assert not redundant, f"这些工具已被技能覆盖，应从白名单移除: {redundant}"
 

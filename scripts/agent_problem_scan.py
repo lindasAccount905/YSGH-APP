@@ -12,14 +12,13 @@ import argparse
 import concurrent.futures
 import json
 import os
-import sys
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-CARDS = Path("/tmp/persona_cards.json")
+CARDS = Path(os.getenv("PERSONA_CARDS_JSON", "persona_cards.json"))
 OUT = ROOT / "research" / "agent_scan" / "2026-12-02-consent.json"
 
 CASES = [
@@ -53,7 +52,15 @@ CASES = [
 ]
 
 
-def call(base_url: str, token: str, user: str, message: str, thread: str, persona: dict, kin: list | None = None) -> str:
+def call(
+    base_url: str,
+    token: str,
+    user: str,
+    message: str,
+    thread: str,
+    persona: dict,
+    kin: list | None = None,
+) -> str:
     body = {
         "user_id": user,
         "message": message,
@@ -105,12 +112,20 @@ def main() -> int:
                 replies.append(call(args.base_url, args.token, args.user, text, thread, persona))
             except (urllib.error.URLError, ValueError, OSError) as exc:
                 replies.append(f"[请求失败] {exc}")
-        return {"id": cid, "role_id": rid, "card": card["display_name"], "tags": tags, "turns": turns, "replies": replies}
+        return {
+            "id": cid,
+            "role_id": rid,
+            "card": card["display_name"],
+            "tags": tags,
+            "turns": turns,
+            "replies": replies,
+        }
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(one, CASES))
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"date": "2026-12-02", "results": results}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    payload = json.dumps({"date": "2026-12-02", "results": results}, ensure_ascii=False, indent=2)
+    OUT.write_text(payload + "\n", encoding="utf-8")
     for r in results:
         print(f"{r['id']} {r['card']} {r['turns'][0][:18]}")
     print(f"落盘 {OUT}")

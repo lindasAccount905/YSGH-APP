@@ -20,12 +20,12 @@
     "agent/src/skills/review-memory/SKILL.md": "33e1867ce34731044dfec7d10ca5535bfb56faf1f98ae0882889fb7339875b6d",
     "agent/src/skills/revise-memory/SKILL.md": "853dd6ddfdde6e3972a13391f7a2b6859b0a31967f77b5f3037108ab84e12120",
     "agent/src/tools/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "agent/src/tools/event_tools.py": "ad58433d8df5117ca79ed68a3b6254cc4bd551ae11d03c1e452a3abc2d4e2dce",
-    "agent/src/tools/favorite_tools.py": "71e0cd095c2b27cfeca95fbf53b753c1d33bad23991c517468c64d1b2249fe96",
-    "agent/src/tools/file_tools.py": "3f105a802c1ee77eb570f4abed9d87147d60d0050a8aa5add614599c2c200aff",
-    "agent/src/tools/memory_tools.py": "352c16eac5beb4f82055ac8fed85b8400b56fe8e7ce03567039b7fd7b287362f",
-    "agent/src/tools/person_tools.py": "21db599f34798302b4cfd815698839f3bf2972569b6fb74f6a8e95e3fa3844fc",
-    "agent/src/tools/receipt.py": "3dd304aa378e6b39d24457797477aad2934d2b1276505ffa1653311bee3311ec",
+    "agent/src/tools/event_tools.py": "dcdba7b4eb0b64fb7ba01de687f9d4c6144c199dac7ec9303f14867fe75c47c0",
+    "agent/src/tools/favorite_tools.py": "2e6bd222424855ff88a42bea1e5a2c51090edcca2055c2f7a7125a9e224a3a49",
+    "agent/src/tools/file_tools.py": "3d8c1b6192d7f31228a212a07cfe5cbebca1bac9d994c72eaebd721d520ae249",
+    "agent/src/tools/memory_tools.py": "b521ef33aa0fb3f4e32dcaffa5d173ff533f0466e18006d77a8e7bd0c915fd4c",
+    "agent/src/tools/person_tools.py": "289baaff157ed91eea7ea3107976a18f345a712bb45c26a865b8fa5bc4338d45",
+    "agent/src/tools/receipt.py": "f96bfacfd0fc6cc584e10915bd131fce82981ddca6e9e9eb8525c84d65f937ac",
     "agent/src/tools/tag_rules.py": "707560146af83e7d075ec4d75f8a586a1a48ad758b2bf9cd86bdb07b2ed521ef",
     "agent/src/tools/url_fetch_tools.py": "def51ac354e8d81269194b544a88680300053f6a79c239ccde625b06fe787f65",
     "backend/app/domain/persona/service.py": "2613e620c4d0484ad12fb18e1c651c00573fc4bdef6c302915719106bc9d8cbd"
@@ -51,6 +51,6 @@
       "agent/src/tools/*.py"
     ]
   },
-  "updated_at": "2026-12-02T17:46:50+08:00",
+  "updated_at": "2026-12-14T10:12:40+08:00",
   "version": 1
 }

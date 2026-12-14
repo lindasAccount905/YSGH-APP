@@ -18,9 +18,7 @@ if str(_REPO_ROOT / "agent" / "src") not in sys.path:
 
 from tools import memory_tools as mt  # noqa: E402
 
-CFG = json.loads(
-    (_REPO_ROOT / "agent" / "config" / "agent_llm_config.json").read_text(encoding="utf-8")
-)
+CFG = json.loads((_REPO_ROOT / "agent" / "config" / "agent_llm_config.json").read_text(encoding="utf-8"))
 
 
 def test_memory_tool_schema_has_no_receipt() -> None:

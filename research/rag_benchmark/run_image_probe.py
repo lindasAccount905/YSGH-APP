@@ -6,7 +6,7 @@
 已有的 `scripts/eval_image_search.py` 走的是**文本** `search()`（文字搜图），不是以图搜图；
 历史上被引用的 2013ms 正是它测出来的，且审计明令「复测前勿引用任一数值」。
 
-本探针调**真实生产路径** `app.services.rag.search_by_image`：图片 → caption（Qwen3-VL）
+本探针调**真实生产路径** `app.domain.search.search_by_image`：图片 → caption（Qwen3-VL）
 → 向量 → `image_vec` 检索，端到端测延迟。
 
 ## 口径说明（别误读）
@@ -67,9 +67,9 @@ def _collect_images(src: Path, limit: int) -> list[Path]:
 
 def _index(images: list[Path]) -> None:
     """把探针图灌进独立 collection（caption → 图片塔向量 → image_vec）。"""
+    from app.infra.vector_store import get_store
     from app.services.external.dashscope import image_caption
     from app.services.image_tower import encode_image_vector
-    from app.services.vector_store import get_store
 
     store = get_store()
     store.ensure_collection(PROBE_COLLECTION)
@@ -108,9 +108,9 @@ def main() -> int:
         print(f"❌ {src} 下没有图片")
         return 2
 
+    from app.domain.search import image as search_image
+    from app.domain.search import search_by_image
     from app.schemas.search import SearchQuery
-    from app.services import rag
-    from app.services.rag import search_by_image
 
     if not args.no_index:
         print(f"[probe] 灌库 {len(images)} 张 → {PROBE_COLLECTION} ...", flush=True)
@@ -129,7 +129,7 @@ def main() -> int:
     cold: list[float] = []
     self_hits = 0
     for img in images:
-        rag.image._caption_cache.clear()
+        search_image._caption_cache.clear()
         ms, hit = _query(img)
         cold.append(ms)
         self_hits += hit

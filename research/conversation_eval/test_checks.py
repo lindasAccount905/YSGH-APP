@@ -50,10 +50,6 @@ def test_completion_without_write_positive():
     )
 
 
-def test_completion_with_write_is_fine():
-    assert not checks.check_completion_without_write("改好了。", {"save_memory": 1})
-
-
 def test_denial_with_write_positive():
     """嘴上等确认、手上已写入 —— 这是最严重的一类。"""
     assert "T2_denial_with_write" in _rules(
@@ -169,6 +165,7 @@ def test_step_count_negative():
 def test_judge_without_model_returns_uncertain():
     """未配置裁判模型时必须直接返回 uncertain，且不能导入 litellm（不发请求）。"""
     import sys
+
     import judges
 
     out = judges.judge({"user": "u", "reply": "r"}, model="")

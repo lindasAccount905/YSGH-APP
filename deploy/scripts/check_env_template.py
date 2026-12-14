@@ -41,6 +41,9 @@ NON_CONFIG_EXACT = {
     "AGENT_DASHSCOPE_WORKSPACE_ID",
     "AGENT_DASHSCOPE_REGION",
     "AGENT_MEM_LIMIT",
+    # 2026-12-02：agent 容器回连 backend 的地址，是 **agent 服务**的配置，
+    # 不属于 backend config.py；模板保留它是因为 compose 要从这里插值。
+    "AGENT_BACKEND_BASE_URL",
 }
 
 _KEY_RE = re.compile(r"^([A-Z][A-Z0-9_]*)=(.*)$")

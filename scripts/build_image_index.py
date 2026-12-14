@@ -76,9 +76,9 @@ def main() -> int:
     print(f"caption 完成: {len(cache)}/{len(items)}（失败 {fails}，重跑自动跳过已缓存）", flush=True)
 
     # 索引 yishu_benchmark（content_type=photo）：text_vec + text_sparse + image_vec
+    from app.infra.vector_store import get_store
     from app.services.embedding import encode_dense, encode_sparse
     from app.services.image_tower import encode_image_vector
-    from app.services.vector_store import get_store
 
     store = get_store()
     store.ensure_collection("yishu_benchmark")

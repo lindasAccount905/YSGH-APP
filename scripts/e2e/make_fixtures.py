@@ -6,11 +6,9 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import struct
 import sys
 import wave
-import zlib
 from pathlib import Path
 
 OUT = Path("/tmp/e2e-data")

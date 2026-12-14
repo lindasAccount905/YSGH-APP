@@ -74,6 +74,8 @@ def stub_backend(monkeypatch):
 
     monkeypatch.setenv("AGENT_BACKEND_BASE_URL", "http://127.0.0.1:8010")
     monkeypatch.setenv("AGENT_BACKEND_TOKEN", "test-token")
+    # CI 全局 AGENT_BACKEND_SEARCH=0；隔离性质只在走后端检索时才成立。
+    monkeypatch.setenv("AGENT_BACKEND_SEARCH", "1")
     monkeypatch.setattr(bc.httpx, "Client", StubBackendHTTP)
     StubBackendHTTP.reset()
     mt._DEDUP_CACHE.clear()

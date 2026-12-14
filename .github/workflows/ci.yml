@@ -380,7 +380,7 @@ jobs:
         run: >-
           python -c
           "import sys; sys.path.insert(0, 'backend');
-          from app.services.vector_store import cleanup_test_collections;
+          from app.infra.vector_store import cleanup_test_collections;
           print('removed:', cleanup_test_collections())"
 
       - name: Report failure details to annotation (diagnostic)

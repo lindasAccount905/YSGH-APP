@@ -88,7 +88,11 @@ async def require_auth(
     是为了**新加端点时默认受保护**（逐个加的必然漏）。
     """
     require_token(x_agent_token)
-    user_id = _get_user_id_from_request(request)
+    # 只认本次请求自带的 header/query，**不回落 `request_context`**：
+    # contextvar 在同一事件循环/测试进程里会跨请求残留，回落等于把上一个请求
+    # 的身份借给下一个无身份请求（`test_missing_user_id_is_rejected` 就是这么红的）。
+    # 端点内部继续用 `_get_user_id_from_request`（此时 ctx 已由本函数写入，见下）。
+    user_id = request.headers.get("X-User-Id") or request.query_params.get("user_id")
     user_id = validate_user_id(user_id)
     allowed, _remaining = _RATE_LIMITER.check(user_id)
     if not allowed:

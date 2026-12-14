@@ -107,24 +107,43 @@ class StubBackendHTTP:
                 op_id = str(body.get("operation_id") or "")
                 if type(self).update_ops.get(op_id) == entry_id:
                     return StubResponse(
-                        {"status": "idempotent", "entry_id": entry_id, "results": [{
-                            "entry_id": entry_id, "status": "idempotent", "summary": row["summary"],
-                            "evidence_reused": True,
-                        }]}
+                        {
+                            "status": "idempotent",
+                            "entry_id": entry_id,
+                            "results": [
+                                {
+                                    "entry_id": entry_id,
+                                    "status": "idempotent",
+                                    "summary": row["summary"],
+                                    "evidence_reused": True,
+                                }
+                            ],
+                        }
                     )
                 row["summary"] = new_summary
                 type(self).update_ops[op_id] = entry_id
                 return StubResponse(
-                    {"status": "updated", "entry_id": entry_id, "results": [{
-                        "entry_id": entry_id, "status": "updated", "summary": new_summary,
-                        "evidence_reused": True,
-                    }]}
+                    {
+                        "status": "updated",
+                        "entry_id": entry_id,
+                        "results": [
+                            {
+                                "entry_id": entry_id,
+                                "status": "updated",
+                                "summary": new_summary,
+                                "evidence_reused": True,
+                            }
+                        ],
+                    }
                 )
             evidence = body.get("evidence") or []
             valid_evidence = [
-                e for e in evidence
-                if isinstance(e, dict) and str(e.get("type") or "") in _ALLOWED_EVIDENCE
-                and str(e.get("type") or "") not in _SELF_REPORTED and e.get("id")
+                e
+                for e in evidence
+                if isinstance(e, dict)
+                and str(e.get("type") or "") in _ALLOWED_EVIDENCE
+                and str(e.get("type") or "") not in _SELF_REPORTED
+                and e.get("id")
             ]
             if not valid_evidence:
                 return StubResponse({"status": "rejected", "reason": "evidence_required"})
@@ -144,8 +163,13 @@ class StubBackendHTTP:
             if params and params.get("superseded_by"):
                 row["superseded_by"] = params["superseded_by"]
             return StubResponse(
-                {"entry_id": entry_id, "deleted": True, "soft": True, "valid_to": row["valid_to"],
-                 "superseded_by": row.get("superseded_by")}
+                {
+                    "entry_id": entry_id,
+                    "deleted": True,
+                    "soft": True,
+                    "valid_to": row["valid_to"],
+                    "superseded_by": row.get("superseded_by"),
+                }
             )
         if method == "POST" and path == "/api/v1/search/agent":
             query = str((json or {}).get("q") or "")

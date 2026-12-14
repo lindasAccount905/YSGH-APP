@@ -5,10 +5,9 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
-
-from app.domain.trust.consent_gate import GateDecision, SCOPE_STATUS, evaluate
+from app.domain.trust.consent_gate import SCOPE_STATUS, GateDecision, evaluate
 from app.ports.ports_extra import CONSENT_SCOPES
+from fastapi import HTTPException
 
 
 class FakePort:

@@ -11,7 +11,6 @@ Privacy boundaries:
 from __future__ import annotations
 
 import logging
-
 from typing import Any
 
 from app.core.timeutil import app_local_tz_name, local_now

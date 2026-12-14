@@ -31,6 +31,9 @@ _ENTRY_ID_RE = re.compile(r"^m_[0-9a-f]{12}$")
 def backend(monkeypatch):
     monkeypatch.setenv("AGENT_BACKEND_BASE_URL", "http://127.0.0.1:8010")
     monkeypatch.setenv("AGENT_BACKEND_TOKEN", "test-token")
+    # CI 全局把后端检索关掉（AGENT_BACKEND_SEARCH=0）；本文件测的是后端透传，
+    # 必须显式打开，否则一律走本地降级（status=unavailable，与用例期望相反）。
+    monkeypatch.setenv("AGENT_BACKEND_SEARCH", "1")
     monkeypatch.setenv("AGENT_MIRROR_TO_APP", "0")
     monkeypatch.setattr(bc.httpx, "Client", StubBackendHTTP)
     StubBackendHTTP.reset()

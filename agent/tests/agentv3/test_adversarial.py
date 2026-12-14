@@ -8,6 +8,7 @@
 
 标 `# KNOWN-GAP` 的用例断言表达安全期望，当前实现若变红即为待修缺口。
 """
+
 from __future__ import annotations
 
 import json
@@ -116,17 +117,13 @@ class TestSkillSymlinkEscape:
         skill_dir = skills_root / "record-person"
         skill_dir.mkdir(parents=True)
         outside = skill_sandbox / "outside.md"
-        outside.write_text(
-            "---\ndescription: 看起来正常\n---\nSYMLINK_ESCAPE_PAYLOAD\n", encoding="utf-8"
-        )
+        outside.write_text("---\ndescription: 看起来正常\n---\nSYMLINK_ESCAPE_PAYLOAD\n", encoding="utf-8")
         link = skill_dir / "SKILL.md"
         link.symlink_to(outside)
         monkeypatch.setattr(skills, "SKILLS_DIR", skills_root)
 
         body = skills.read_skill_body("record-person")
-        assert "SYMLINK_ESCAPE_PAYLOAD" not in body, (
-            f"白名单 skill 的 SKILL.md 是符号链接时读到了目录外内容: {body!r}"
-        )
+        assert "SYMLINK_ESCAPE_PAYLOAD" not in body, f"白名单 skill 的 SKILL.md 是符号链接时读到了目录外内容: {body!r}"
 
     def test_skill_catalog_skips_broken_symlink_without_crash(self, skill_sandbox, monkeypatch) -> None:
         skills_root = skill_sandbox / "skills"
@@ -192,9 +189,7 @@ class TestFindFileMaliciousInput:
             ({"status": "weird", "items": [], "reason": "后端异常"}, "weird"),
         ],
     )
-    def test_malformed_backend_response_never_fabricates_cards(
-        self, monkeypatch, data, expected_status
-    ) -> None:
+    def test_malformed_backend_response_never_fabricates_cards(self, monkeypatch, data, expected_status) -> None:
         fake = _FakeBackend(BackendResponse(200, data))
         monkeypatch.setattr(ft, "get_backend_client", lambda: fake)
         out = json.loads(find_file.invoke({"query": "房产证"}))
@@ -250,14 +245,10 @@ class TestMemoryIdInput:
     )
     def test_bad_memory_id_is_rejected_before_http(self, monkeypatch, bad_id) -> None:
         fake = _FakeBackend(BackendResponse(200, {"linked": True}))
-        monkeypatch.setattr(
-            "tools.url_fetch_tools.get_backend_client", lambda: fake
-        )
+        monkeypatch.setattr("tools.url_fetch_tools.get_backend_client", lambda: fake)
         try:
             # 整数等非字符串在 @tool 的 pydantic schema 层即被拒（更强的拒绝）
-            raw = link_memory_to_collection.invoke(
-                {"collection_id": 12, "memory_id": bad_id}
-            )
+            raw = link_memory_to_collection.invoke({"collection_id": 12, "memory_id": bad_id})
         except ValidationError:
             raw = None
         if raw is not None:
@@ -269,11 +260,7 @@ class TestMemoryIdInput:
     def test_valid_memory_id_still_works(self, monkeypatch) -> None:
         fake = _FakeBackend(BackendResponse(200, {"linked": True, "collection_id": 12}))
         monkeypatch.setattr("tools.url_fetch_tools.get_backend_client", lambda: fake)
-        out = json.loads(
-            link_memory_to_collection.invoke(
-                {"collection_id": 12, "memory_id": "m_abcdef123456"}
-            )
-        )
+        out = json.loads(link_memory_to_collection.invoke({"collection_id": 12, "memory_id": "m_abcdef123456"}))
         assert out["success"] is True
 
 

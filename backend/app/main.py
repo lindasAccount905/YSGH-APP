@@ -16,7 +16,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import guard as guard_api
 from app.api import (  # noqa: E501
     agent_profile,  # 服务间 Agent L3 端点（digest/persons/echo）
     asr,
@@ -43,6 +42,7 @@ from app.api import (  # noqa: E501
     users,
     wechat,
 )
+from app.api import guard as guard_api
 from app.api.contents import favorites_router, profile_sensitive_router, trash_router
 from app.api.event_items import router as event_items_router
 from app.api.media import router as media_router  # 媒体票据下发（Valet Key · 2026-08-31）

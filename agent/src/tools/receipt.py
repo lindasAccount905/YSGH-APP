@@ -14,7 +14,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 # 内容摘要上限：前 50 字（与原 prompt 的「内容前 50 字」一致）
 CONTENT_PREVIEW_CHARS = 50

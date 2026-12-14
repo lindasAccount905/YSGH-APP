@@ -64,10 +64,14 @@ class LiteLLMEngine:
         # tool_calls plus tool results, which cannot be reconstructed from the
         # legacy (system, user) pair. Fall back for Muse/digest callers that
         # never filled ``messages``.
-        messages = list(request.messages) if request.messages else [
-            {"role": "system", "content": request.system},
-            {"role": "user", "content": request.user},
-        ]
+        messages = (
+            list(request.messages)
+            if request.messages
+            else [
+                {"role": "system", "content": request.system},
+                {"role": "user", "content": request.user},
+            ]
+        )
         kwargs: dict = {
             "model": model,
             "messages": messages,

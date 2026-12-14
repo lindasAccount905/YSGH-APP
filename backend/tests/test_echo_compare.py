@@ -24,7 +24,6 @@ def _content(cid, days_ago, ctype="photo", sensitive="正常"):
 def _fake_db(rows=()):
     class R:
         def scalars(self):
-            o = self
             class S:
                 def all(self): return list(rows)
             return S()

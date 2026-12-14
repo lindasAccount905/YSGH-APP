@@ -74,9 +74,7 @@ class BackendRejected(BackendError):
     把"这条收藏没了"说成"这功能没做"——对用户是错误信息（2026-11-30 实测）。
     """
 
-    def __init__(
-        self, message: str, *, code: str = "", detail: str = "", status_code: int = 0
-    ) -> None:
+    def __init__(self, message: str, *, code: str = "", detail: str = "", status_code: int = 0) -> None:
         super().__init__(message, kind="rejected", status_code=status_code)
         self.code = code
         self.detail = detail

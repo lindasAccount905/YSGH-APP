@@ -19,10 +19,10 @@ from app.domain.persona import (
     DEFAULT_ROLE_ID,
     PERSONA_CARDS,
     PERSONA_CARDS_BY_ID,
-    PromptPersonaView,
     YIGUANG_PERSONA_PROMPT,
     YIGUANG_ROLE_ID,
     PersonaSnapshot,
+    PromptPersonaView,
     RelationshipChoices,
 )
 

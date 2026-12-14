@@ -634,53 +634,6 @@
         }
       }
     },
-    "/api/v1/contents/upload-file": {
-      "post": {
-        "tags": [
-          "contents"
-        ],
-        "summary": "Upload File",
-        "description": "多类型文件中转上传（原件 → storage → contents → 管线 → 检索）。\n\nmultipart 表单：\n  file: 任意清单内类型文件（魔数为准，扩展名/content-type 仅辅助）\n  meta: JSON {remark, source, taken_at, extra, client_generated_id}\n        —— remark 建议带人物/时间/情绪，供无正文类型入检索\n\n失败语义：魔数不符 422 CONTENT_006（含\"魔数\"）；超该类上限 413 CONTENT_007\n（含\"上限\"）；meta 非法/source 非法/taken_at 非法 422 CONTENT_005。\n不静默失败、不编造 URL。",
-        "operationId": "upload_file_api_v1_contents_upload_file_post",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "$ref": "#/components/schemas/Body_upload_file_api_v1_contents_upload_file_post"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiResponse_ContentOut_"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      }
-    },
     "/api/v1/contents/{content_id}/favorite": {
       "post": {
         "tags": [
@@ -819,6 +772,53 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/contents/upload-file": {
+      "post": {
+        "tags": [
+          "contents"
+        ],
+        "summary": "Upload File",
+        "description": "多类型文件中转上传（原件 → storage → contents → 管线 → 检索）。\n\nmultipart 表单：\n  file: 任意清单内类型文件（魔数为准，扩展名/content-type 仅辅助）\n  meta: JSON {remark, source, taken_at, extra, client_generated_id}\n        —— remark 建议带人物/时间/情绪，供无正文类型入检索\n\n失败语义：魔数不符 422 CONTENT_006（含\"魔数\"）；超该类上限 413 CONTENT_007\n（含\"上限\"）；meta 非法/source 非法/taken_at 非法 422 CONTENT_005。\n不静默失败、不编造 URL。",
+        "operationId": "upload_file_api_v1_contents_upload_file_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_file_api_v1_contents_upload_file_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ContentOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/contents/{content_id}/waveform": {
@@ -2259,7 +2259,7 @@
           "export"
         ],
         "summary": "Export User Data",
-        "description": "全量数据导出（US-42）：contents + events + profile + corrections 元数据，\n不含图片二进制（url 为存储引用）。响应为 JSON 文件（Content-Disposition）。\n\n安全：需登录（get_current_user）；数据按当前用户隔离（services 层按 user_id\n过滤）；分块取数 + 每类上限截断（truncated）+ 每用户限流（超限 429）。同步返回。",
+        "description": "全量数据导出（US-42）：contents + events + profile + corrections 元数据，\n不含图片二进制（url 为存储引用）。响应为 JSON 文件（Content-Disposition）。\n\n安全：需登录（get_current_user）；数据按当前用户隔离（services 层按 user_id\n过滤）；分块取数 + 每类上限截断（truncated）+ 每用户限流（超限 429）。同步返回。\n\n为什么保持同步 `def` 而不是改 `async def` + run_in_threadpool（#38 复核结论）：\nFastAPI 本来就把同步路由丢进线程池跑，事件循环不会被这段读库/打包阻塞；\n改成 async def 后只有 run_in_threadpool 包住的那一小段下线，其余逻辑（限流、\n审计提交、响应组装）反而回到事件循环上，纯负收益。故不改，只补截断指引。",
         "operationId": "export_user_data_api_v1_export_get",
         "security": [
           {
@@ -4716,6 +4716,59 @@
         }
       }
     },
+    "/api/v1/chat/conversations": {
+      "get": {
+        "tags": [
+          "chat"
+        ],
+        "summary": "List Conversations",
+        "description": "列出我的会话（按最后一条消息倒序）。\n\n为什么需要它（2026-12-01）\n--------------------------\n在此之前只有 `GET /conversations/{id}/messages`，必须先知道 id；\n而 `POST /messages` 缺省会新建会话。两者合起来意味着：**只要客户端没把 id 存住，\n昨天的会话就永远找不回来**——数据还在库里，但没有任何入口能再次进入它。\n用户看到的是\"第二天打开，它不记得昨天\"。\n\n现在两头都补上：缺省续接最近会话（`_resolve_conversation_id`），\n外加这个列表接口，客户端可以自己选\"接着哪段说\"。\n\n预览取**该会话第一条用户消息**：会话的\"标题感\"来自它是怎么开始的，\n取最后一条会变成\"我马上要回你什么\"，不是会话的名字。",
+        "operationId": "list_conversations_api_v1_chat_conversations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "最多返回多少个会话（按最后活动倒序）",
+              "default": 20,
+              "title": "Limit"
+            },
+            "description": "最多返回多少个会话（按最后活动倒序）"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponse_ChatConversationListOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chat/conversations/{conversation_id}/messages": {
       "get": {
         "tags": [
@@ -5222,6 +5275,37 @@
         },
         "type": "object",
         "title": "ApiResponse[CapsuleOut]"
+      },
+      "ApiResponse_ChatConversationListOut_": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code",
+            "default": "OK"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "success"
+          },
+          "data": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatConversationListOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "ApiResponse[ChatConversationListOut]"
       },
       "ApiResponse_ChatHistoryOut_": {
         "properties": {
@@ -8105,6 +8189,53 @@
         "title": "ChatAttachmentIn",
         "description": "附件（契约里的 attachments[]）。MVP 仅记录，不解析内容。"
       },
+      "ChatConversationListOut": {
+        "properties": {
+          "conversations": {
+            "items": {
+              "$ref": "#/components/schemas/ChatConversationOut"
+            },
+            "type": "array",
+            "title": "Conversations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversations"
+        ],
+        "title": "ChatConversationListOut"
+      },
+      "ChatConversationOut": {
+        "properties": {
+          "conversation_id": {
+            "type": "string",
+            "title": "Conversation Id"
+          },
+          "last_message_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Message At"
+          },
+          "message_count": {
+            "type": "integer",
+            "title": "Message Count"
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "该会话第一条用户消息的前 40 字",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "conversation_id",
+          "last_message_at",
+          "message_count"
+        ],
+        "title": "ChatConversationOut",
+        "description": "一个会话的摘要（供客户端\"接着上次说\"选会话）。\n\n为什么不复用 `ChatHistoryOut`：那个是按会话取消息，需要先知道 id；\n这里是**先让用户看到有哪些会话**，所以只要 id + 时间 + 条数 + 一句预览。"
+      },
       "ChatHistoryItemOut": {
         "properties": {
           "id": {
@@ -8224,7 +8355,7 @@
               }
             ],
             "title": "Conversation Id",
-            "description": "会话 ID（缺省新建）"
+            "description": "会话 ID。**可省略**——单会话模型下服务端永远落到该用户唯一那段会话"
           },
           "content": {
             "type": "string",
@@ -8282,7 +8413,7 @@
           "content"
         ],
         "title": "ChatMessageIn",
-        "description": "用户一条消息。`conversation_id` 缺省＝新建会话。"
+        "description": "用户一条消息。\n\n`conversation_id` 可省略：一个用户只有一段会话，服务端永远落到它上面。\n传了也仍然校验归属（他人 id → 404），但落点不变。"
       },
       "ChatMessageOut": {
         "properties": {

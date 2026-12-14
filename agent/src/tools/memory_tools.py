@@ -199,9 +199,7 @@ def _entry_id_for(content: str, user_id: str, message_id: str) -> str:
     近似重复（尾部只差日期/标点）不靠这里兜，靠 ``_find_existing_memory`` 的
     前缀判重（``DEDUP_MIN_PREFIX`` / ``NEAR_PREFIX_LEN`` / 时间窗）。
     """
-    digest = hashlib.sha256(
-        f"{user_id}|{message_id}|{_norm(content)}".encode()
-    ).hexdigest()[:12]
+    digest = hashlib.sha256(f"{user_id}|{message_id}|{_norm(content)}".encode()).hexdigest()[:12]
     return f"m_{digest}"
 
 
@@ -980,7 +978,7 @@ def save_memory(
     status = str(result.get("status") or "ok")
     if status == "rejected":
         # #55：纠正失败必须给出可行动的原因，不能统一说"证据校验未通过"。
-        first = (result.get("results") or [{}])
+        first = result.get("results") or [{}]
         detail = first[0] if isinstance(first, list) and first and isinstance(first[0], dict) else {}
         reason = str(detail.get("reason") or result.get("reason") or "evidence_rejected")
         messages = {

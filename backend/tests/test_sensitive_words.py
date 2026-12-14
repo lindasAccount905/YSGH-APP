@@ -12,6 +12,8 @@ H3/R8#5（2026-08-27）：同构单断言用例表驱动参数化（中文场景
 """
 
 
+from pathlib import Path
+
 import pytest
 from app.infra.sensitive_words import (
     add_violation_word,
@@ -19,7 +21,6 @@ from app.infra.sensitive_words import (
     check_sensitive,
     filter_sensitive_rule,
 )
-from pathlib import Path
 
 # H3/R8#10：纯规则引擎单测（无外部依赖）→ unit 分层
 pytestmark = pytest.mark.unit

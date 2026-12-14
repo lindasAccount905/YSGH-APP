@@ -28,7 +28,6 @@ def wait_queue_empty(r, minutes: float = 20) -> float:
     t0 = time.monotonic()
     while time.monotonic() - t0 < minutes * 60:
         left = sum(r.llen(f"rq:queue:{q}") for q in ("high", "low"))
-        started = r.llen("rq:started:high") + r.llen("rq:started:low")
         if left == 0:
             return time.monotonic() - t0
         time.sleep(0.5)
@@ -37,10 +36,9 @@ def wait_queue_empty(r, minutes: float = 20) -> float:
 
 def seed(n: int) -> list[str]:
     """造 n 条待处理文本内容（不带文件，走纯文本管线）。"""
+    from app.db.models import Content, User
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
-
-    from app.db.models import Content, User
 
     engine = create_engine(os.environ["DATABASE_URL"])
     with Session(engine) as db:
@@ -70,10 +68,9 @@ def enqueue(ids: list[str]) -> None:
 
 
 def count_done(ids: list[str]) -> int:
+    from app.db.models import Content
     from sqlalchemy import create_engine, func, select
     from sqlalchemy.orm import Session
-
-    from app.db.models import Content
 
     engine = create_engine(os.environ["DATABASE_URL"])
     with Session(engine) as db:
@@ -129,7 +126,7 @@ def main() -> int:
 
     base = rows[0][3]
     print("\n相对单消费者：")
-    for c, elapsed, done, rate in rows[1:]:
+    for c, elapsed, _done, rate in rows[1:]:
         print(f"  并发 {c}：{rate/base:.2f}× 吞吐，耗时降至 {elapsed/rows[0][1]*100:.0f}%")
     return 0
 

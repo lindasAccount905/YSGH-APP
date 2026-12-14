@@ -41,7 +41,6 @@ def test_agent_event_route_is_agent_only_and_hidden() -> None:
 def test_since_filter_requires_start_time_in_window() -> None:
     """since 过滤必须排除 start_time 为空的事件，否则草稿会混进"那天"。"""
     import sqlalchemy as sa
-
     from app.db.models import Event
     from app.services.events.timeline import _timeline_filters
 

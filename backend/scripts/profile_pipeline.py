@@ -44,14 +44,12 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=20)
     a = ap.parse_args()
 
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import Session
-
     from app.core.config import settings
     from app.db.models import Content, User
-    from app.services import pipeline
-    from app.services import pipeline_ext
     from app.infra import embedding
+    from app.services import pipeline, pipeline_ext
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
 
     print(f"mock_external_ai={settings.mock_external_ai} "
           f"embedding_service_url={settings.embedding_service_url or '<未配置，走本地>'}")

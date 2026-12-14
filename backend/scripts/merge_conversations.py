@@ -37,10 +37,9 @@ import argparse
 import sys
 from collections import defaultdict
 
-from sqlalchemy import func, select, update
-
 from app.db.models import ChatMessage
 from app.db.session import SessionLocal
+from sqlalchemy import func, select, update
 
 
 def _primary_by_user(db) -> dict[str, str]:

@@ -6,6 +6,7 @@ Boundary under test:
   · data blocks never leak structural IDs into the prompt;
   · block budget overflow is explicit (marker/fail), never silent.
 """
+
 from __future__ import annotations
 
 import pytest

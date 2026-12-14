@@ -23,8 +23,8 @@ BENCH = Path(__file__).resolve().parent.parent / "research" / "rag_benchmark"
 
 
 def main() -> int:
-    from app.schemas.search import SearchQuery
     from app.domain.search import search  # SearchPort 切片后：rag 已退役，实现迁至 L1
+    from app.schemas.search import SearchQuery
 
     queries = json.loads((BENCH / "queries" / "queries_image.json").read_text(encoding="utf-8"))["queries"]
     print(f"{len(queries)} 条文字搜图查询", flush=True)

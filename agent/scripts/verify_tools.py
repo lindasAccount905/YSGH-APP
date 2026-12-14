@@ -15,12 +15,12 @@
   backend `/api/v1/chat/messages` → 落消息 → 注入 message_id → agent → save_memory。
 脚本仍会调它一次，就是为了确认"缺锚点时确实拒绝"，而不是偷偷写入。
 """
+
 from __future__ import annotations
 
 import json
 import os
 import sys
-import traceback
 
 USER = os.environ["VUSER"]
 MSG = os.environ.get("VMSG") or "verify-message-0001"
@@ -29,19 +29,27 @@ from yishu.context import new_context, request_context  # noqa: E402
 
 request_context.set(new_context(method="verify", user_id=USER, message_id=MSG))
 
-from tools.memory_tools import (  # noqa: E402
-    delete_memory, get_knowledge_summary, get_memory_stats, get_recent_memories,
-    save_knowledge_collection, save_memory, search_knowledge_collections,
-    search_memories, update_memory_summary,
-)
-from tools.person_tools import list_persons, record_person  # noqa: E402
-from tools.url_fetch_tools import (  # noqa: E402
-    delete_knowledge_collection, export_knowledge_collections,
-    fetch_url_content, link_memory_to_collection,
-)
 from tools.event_tools import list_recent_events  # noqa: E402
 from tools.favorite_tools import search_favorites  # noqa: E402
 from tools.file_tools import find_file  # noqa: E402
+from tools.memory_tools import (  # noqa: E402
+    delete_memory,
+    get_knowledge_summary,
+    get_memory_stats,
+    get_recent_memories,
+    save_knowledge_collection,
+    save_memory,
+    search_knowledge_collections,
+    search_memories,
+    update_memory_summary,
+)
+from tools.person_tools import list_persons, record_person  # noqa: E402
+from tools.url_fetch_tools import (  # noqa: E402
+    delete_knowledge_collection,
+    export_knowledge_collections,
+    fetch_url_content,
+    link_memory_to_collection,
+)
 
 results: list[tuple[str, str, str]] = []
 # D-021：把每个工具的**返回原文**录下来，供离线回放做结构契约检查
@@ -68,8 +76,18 @@ def run(name: str, fn, /, **kw):
             else:
                 status = "?"
             extra = ""
-            for k in ("entry_id", "collection_id", "person_id", "total_memories",
-                      "soft", "superseded_by", "url", "count", "reason", "total"):
+            for k in (
+                "entry_id",
+                "collection_id",
+                "person_id",
+                "total_memories",
+                "soft",
+                "superseded_by",
+                "url",
+                "count",
+                "reason",
+                "total",
+            ):
                 if k in data and data[k] not in (None, "", 0):
                     extra += f" {k}={str(data[k])[:36]}"
             if "success" in data:
@@ -93,12 +111,19 @@ def run(name: str, fn, /, **kw):
 print(f"user={USER} message={MSG}\n" + "-" * 78)
 
 # ── 记录族 ──────────────────────────────────────────────
-m1 = run("save_memory", save_memory, content="今天加班到十点，累得不想说话",
-         category="事件", mood="疲惫", topics=["工作"])
+m1 = run(
+    "save_memory", save_memory, content="今天加班到十点，累得不想说话", category="事件", mood="疲惫", topics=["工作"]
+)
 entry_id = (m1 or {}).get("entry_id", "")
 
-m2 = run("save_memory(重复，验幂等)", save_memory, content="今天加班到十点，累得不想说话",
-         category="事件", mood="疲惫", topics=["工作"])
+m2 = run(
+    "save_memory(重复，验幂等)",
+    save_memory,
+    content="今天加班到十点，累得不想说话",
+    category="事件",
+    mood="疲惫",
+    topics=["工作"],
+)
 
 run("search_memories", search_memories, query="加班")
 run("get_recent_memories", get_recent_memories, days=7, limit=5)
@@ -106,25 +131,41 @@ run("get_memory_stats", get_memory_stats)
 
 if entry_id:
     run("update_memory_summary", update_memory_summary, entry_id=entry_id, summary="加班到十点，很累")
-    m3 = run("save_memory(用于替代)", save_memory, content="其实那天是加班到十一点",
-             category="事件", mood="疲惫", topics=["工作"])
+    m3 = run(
+        "save_memory(用于替代)",
+        save_memory,
+        content="其实那天是加班到十一点",
+        category="事件",
+        mood="疲惫",
+        topics=["工作"],
+    )
     new_id = (m3 or {}).get("entry_id", "")
     run("delete_memory", delete_memory, entry_id=entry_id, superseded_by=new_id or None)
 else:
     print("[SKIP] update/delete：上一步没拿到 entry_id")
 
 # ── 收藏族 ──────────────────────────────────────────────
-c1 = run("save_knowledge_collection", save_knowledge_collection,
-         content="一篇关于睡眠与情绪的文章正文。" * 3, content_type="文章",
-         title="睡眠与情绪", topics=["健康"], mood="平静")
+c1 = run(
+    "save_knowledge_collection",
+    save_knowledge_collection,
+    content="一篇关于睡眠与情绪的文章正文。" * 3,
+    content_type="文章",
+    title="睡眠与情绪",
+    topics=["健康"],
+    mood="平静",
+)
 cid = (c1 or {}).get("collection_id")
 
 run("search_knowledge_collections", search_knowledge_collections, query="睡眠")
 run("get_knowledge_summary", get_knowledge_summary, days=30)
 
 if entry_id and cid:
-    run("link_memory_to_collection", link_memory_to_collection,
-        collection_id=int(cid), memory_id=(m3 or {}).get("entry_id") or entry_id)
+    run(
+        "link_memory_to_collection",
+        link_memory_to_collection,
+        collection_id=int(cid),
+        memory_id=(m3 or {}).get("entry_id") or entry_id,
+    )
 else:
     print("[SKIP] link：缺 entry_id 或 collection_id")
 
@@ -144,13 +185,19 @@ run("list_recent_events", list_recent_events, days=30, limit=10)
 
 # ── 人物族 ──────────────────────────────────────────────
 run("list_persons", list_persons)
-p1 = run("record_person(create)", record_person, display_name="王秀兰", kin_term="老妈",
-         relation="family", mode="create")
-run("record_person(同名→exists)", record_person, display_name="王秀兰", kin_term="老妈",
-    relation="family", mode="create")
+p1 = run(
+    "record_person(create)", record_person, display_name="王秀兰", kin_term="老妈", relation="family", mode="create"
+)
+run(
+    "record_person(同名→exists)",
+    record_person,
+    display_name="王秀兰",
+    kin_term="老妈",
+    relation="family",
+    mode="create",
+)
 if (p1 or {}).get("person_id"):
-    run("record_person(update)", record_person, person_id=p1["person_id"], mode="update",
-        kin_term="妈妈")
+    run("record_person(update)", record_person, person_id=p1["person_id"], mode="update", kin_term="妈妈")
 
 if cid:
     run("delete_knowledge_collection", delete_knowledge_collection, collection_id=int(cid))
@@ -159,6 +206,7 @@ if cid:
 rec = os.environ.get("VRECORD", "")
 if rec:
     import pathlib as _p
+
     _p.Path(rec).parent.mkdir(parents=True, exist_ok=True)
     _p.Path(rec).write_text(json.dumps(PAYLOADS, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"工具返回已录制：{rec}（{len(PAYLOADS)} 个工具）")

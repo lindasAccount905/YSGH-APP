@@ -335,38 +335,110 @@ def test_convert_g_maps_enums_and_flags_unsafe_allow(tmp_path):
     assert any(b.reason == "USER_SYNTHESIZED" for b in result.blockers)
 
 
-# ---------------------------------------------------------------- D / F：只出骨架
+# ---------------------------------------------------------------- D 转换
 
 
-def test_convert_d_and_f_produce_skeleton_without_writing(tmp_path):
-    """D 无事件共识、F 无数据行 → 只出骨架，**绝不写空数组**（写空会让校验器假绿）。"""
+def _d_headers(theme: bool = False) -> list[str]:
+    return [
+        "照片文件名\nphoto_id", "拍摄时间\ntimestamp", "地点\nlocation",
+        "最终主题事件编号\ntheme_event_id" if theme else "最终事件编号\nfinal_event_id",
+        "主题事件名称\ntheme_label" if theme else "事件名称建议\nevent_label",
+        "备注\nnote", "user_code", "annotator_count", "consensus",
+    ]
+
+
+def _write_d(tmp_path: Path, d1_rows: list[list], d2_rows: list[list] | None = None) -> None:
     _write_xlsx(tmp_path / "D批_照片事件标注表.xlsx", [
-        ("D1批_连续照片事件分组",
-         ["照片文件名\nphoto_id", "拍摄时间\ntimestamp", "地点\nlocation",
-          "最终事件编号\nfinal_event_id", "事件名称建议\nevent_label", "备注\nnote"],
-         ["如：IMG_0001_masked.jpg", "如：2026-08-28 09:23", "如：上海市徐汇区",
-          "三人中≥2人", "如：周四早上通勤", "备注"],
-         [["a-0001.jpg", "2026-08-28 08:15", "上海市徐汇区", None, "早上通勤", ""]]),
-        ("D2批_主题事件标注",
-         ["照片文件名\nphoto_id", "拍摄时间\ntimestamp", "地点\nlocation",
-          "最终主题事件编号\ntheme_event_id", "主题事件名称\ntheme_label", "备注\nnote"],
-         ["如：IMG_0101_masked.jpg", "如：2026-08-10 14:22", "如：云南省大理市",
-          "两人一致才填", "如：大理旅行", "备注"],
-         []),
+        ("D1批_连续照片事件分组", _d_headers(),
+         ["如：a-0001.jpg", "如：2026-08-28 09:23", "如：上海市徐汇区",
+          "三人中≥2人", "如：周四早上通勤", "备注", "如：volunteer-a", "如：3", "如：2/3"],
+         d1_rows),
+        ("D2批_主题事件标注", _d_headers(theme=True),
+         ["如：d2-a-0001.jpg", "如：2026-08-10 14:22", "如：云南省大理市",
+          "两人一致才填", "如：大理旅行", "备注", "如：volunteer-a", "如：3", "如：2/3"],
+         d2_rows or []),
     ])
+
+
+def test_convert_d_produces_event_record(tmp_path):
+    """D1 合法事件 → 1 条 short 记录；D2 空表只记 warn，不阻断。"""
+    _write_d(tmp_path, [
+        ["a-0001.jpg", "2026-08-28 08:15", "上海市徐汇区", "01", "早上通勤", "", "volunteer-a", 3, "3/3"],
+        ["a-0002.jpg", "2026-08-28 08:20", "上海市徐汇区", "01", "早上通勤", "", "volunteer-a", 3, "3/3"],
+    ])
+    ctx = _ctx(tmp_path)
+    res = conv.convert_d(_sources("d"), ctx)
+
+    assert res.converted is True and res.skeleton is None
+    assert len(res.records) == 1
+    rec = res.records[0]
+    assert rec["set_id"] == "p-volunteer-a-01"
+    assert rec["window"] == "short"
+    assert rec["time_span"] == {"from": "2026-08-28T08:15:00+08:00",
+                                "to": "2026-08-28T08:20:00+08:00"}
+    assert rec["expected_l1"] == [{"date": "2026-08-28",
+                                   "item_ids": ["a-0001.jpg", "a-0002.jpg"],
+                                   "title": "早上通勤"}]
+    assert rec["consensus"] == "3/3" and rec["annotator_count"] == 3
+    assert rec["collected_at"].endswith("+08:00")
+    # 缺照片文件只 warn，不阻断（真值路径仍生成）
+    assert any(b.reason == "MEDIA_MISSING" and b.severity == "warn" for b in res.blockers)
+    path = conv.write_batch(res, ctx, dry_run=False)
+    assert path is not None and path.name == "d_v1.json"
+
+
+def test_convert_d2_produces_long_theme_record(tmp_path):
+    """D2 合法主题流 → 1 条 long 记录（expected_l3），D1 空表只记 warn。"""
+    _write_d(tmp_path, [], [
+        ["d2-a-0001.jpg", "2026-08-01 10:00", "上海市杨浦区", "A-T01", "考研备考", "", "volunteer-a", 2, "2/2"],
+        ["d2-a-0002.jpg", "2026-08-25 19:00", "上海市杨浦区", "A-T01", "考研备考", "", "volunteer-a", 2, "2/2"],
+    ])
+    ctx = _ctx(tmp_path)
+    res = conv.convert_d(_sources("d"), ctx)
+
+    assert res.converted is True
+    assert len(res.records) == 1
+    rec = res.records[0]
+    assert rec["set_id"] == "p-volunteer-a-a-t01"
+    assert rec["window"] == "long"
+    assert rec["expected_l1"] == []
+    assert rec["expected_l3"] == [{"theme": "考研备考", "tags": [],
+                                   "item_ids": ["d2-a-0001.jpg", "d2-a-0002.jpg"]}]
+    assert rec["consensus"] == "2/2" and rec["annotator_count"] == 2
+
+
+def test_convert_d_rejects_label_conflict_and_long_window(tmp_path):
+    """事件名不一致、D1 跨 >5 天 → skip；存在 skip 时整批不写（不产半真值）。"""
+    _write_d(tmp_path, [
+        # 事件名冲突
+        ["a-0001.jpg", "2026-08-28 08:15", "上海市徐汇区", "01", "通勤", "", "volunteer-a", 3, "3/3"],
+        ["a-0002.jpg", "2026-08-28 08:20", "上海市徐汇区", "01", "上班", "", "volunteer-a", 3, "3/3"],
+        # 跨 10 天
+        ["a-0003.jpg", "2026-05-01 10:00", "上海市徐汇区", "02", "老照片", "", "volunteer-a", 3, "3/3"],
+        ["a-0004.jpg", "2026-05-11 10:00", "上海市徐汇区", "02", "老照片", "", "volunteer-a", 3, "3/3"],
+        # 合法事件
+        ["a-0005.jpg", "2026-08-29 09:00", "上海市徐汇区", "03", "散步", "", "volunteer-a", 3, "3/3"],
+    ])
+    ctx = _ctx(tmp_path)
+    res = conv.convert_d(_sources("d"), ctx)
+
+    assert res.converted is False and res.skeleton
+    assert conv.write_batch(res, ctx, dry_run=False) is None
+    assert not (ctx.data_dir / "d").exists()
+    reasons = {b.reason for b in res.blockers}
+    assert "LABEL_INCONSISTENT" in reasons
+    assert "WINDOW_TOO_LONG" in reasons
+
+
+def test_convert_f_produces_skeleton_without_writing(tmp_path):
+    """F 无数据行 → 只出骨架，**绝不写空数组**（写空会让校验器假绿）。"""
     _write_xlsx(tmp_path / "EFG批_标注表.xlsx", [
         ("F批_用户画像标注（待技术部）", ["说明"], ["x"], [[]]),
     ])
-
     ctx = _ctx(tmp_path)
-    d_res = conv.convert_d(_sources("d"), ctx)
-    f_res = conv.convert_f(_sources("f"), ctx)
-
-    assert d_res.converted is False and f_res.converted is False
-    assert d_res.skeleton and f_res.skeleton
-    assert conv.write_batch(d_res, ctx, dry_run=False) is None
-    assert conv.write_batch(f_res, ctx, dry_run=False) is None
-    assert not (ctx.data_dir / "d").exists(), "D 不得写正式产物"
+    res = conv.convert_f(_sources("f"), ctx)
+    assert res.converted is False and res.skeleton
+    assert conv.write_batch(res, ctx, dry_run=False) is None
     assert not (ctx.data_dir / "f").exists(), "F 不得写正式产物"
 
 

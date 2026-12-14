@@ -24,7 +24,7 @@ import argparse
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -413,7 +413,7 @@ def main() -> int:
     # ---- 渲染报告 ----
     lines: list[str] = ["# 文案库校验报告（validate_copy_library）"]
     lines.append("")
-    lines.append(f"- 时间: {datetime.now(timezone.utc).astimezone().isoformat(timespec='seconds')}")
+    lines.append(f"- 时间: {datetime.now(UTC).astimezone().isoformat(timespec='seconds')}")
     lines.append(
         f"- 校验对象: {SCHEMA_FILE.name} / {CARE_COPY_FILE.name} / {TEMPLATE_POOL_FILE.name}"
     )

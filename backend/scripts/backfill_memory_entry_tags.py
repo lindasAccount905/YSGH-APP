@@ -14,11 +14,10 @@ from __future__ import annotations
 import argparse
 import sys
 
-from sqlalchemy import select
-
 from app.db.models.content import Content
 from app.db.models.memory import MemoryEntry
 from app.db.session import SessionLocal
+from sqlalchemy import select
 
 PREFIX = "agent-memory-"
 

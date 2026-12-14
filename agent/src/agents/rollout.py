@@ -21,6 +21,7 @@
   ② `AGENT_ROLLOUT_PCT` 环境变量——改它需要重启容器，只作为兜底/本地联调。
 优先级：文件 > 环境变量 > 100（全量 B）。
 """
+
 from __future__ import annotations
 
 import hashlib

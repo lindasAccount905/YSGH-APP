@@ -7,6 +7,7 @@
 设计意图：sp 的预算是"刚好装下"，不是"随便涨"；新增工具说明应写进工具
 docstring（模型看 schema）或技能，不要往 sp 里塞。
 """
+
 from __future__ import annotations
 
 import json

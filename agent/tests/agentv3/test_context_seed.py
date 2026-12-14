@@ -4,6 +4,7 @@
 播种逻辑一旦误判成"总是播种"，模型会看到双份对话，比失忆更糟；
 所以这里四条用例就是在钉死这个边界。
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -38,10 +39,12 @@ CONFIG = {"configurable": {"thread_id": "u1:c1"}}
 
 
 def test_seeds_when_state_empty(ctx_with_history):
-    ctx_with_history([
-        {"role": "user", "content": "第一天：我的猫叫豆豆"},
-        {"role": "assistant", "content": "记下了，豆豆。"},
-    ])
+    ctx_with_history(
+        [
+            {"role": "user", "content": "第一天：我的猫叫豆豆"},
+            {"role": "assistant", "content": "记下了，豆豆。"},
+        ]
+    )
     msgs = _input_messages(_agent(), CONFIG, "第二天：它叫什么")
     assert [m.content for m in msgs] == ["第一天：我的猫叫豆豆", "记下了，豆豆。", "第二天：它叫什么"]
     assert type(msgs[0]).__name__ == "HumanMessage"

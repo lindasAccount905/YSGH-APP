@@ -17,10 +17,10 @@ from fastapi import Depends
 from pydantic import BaseModel, Field
 
 from app.api import make_router
-from app.schemas.common import ApiResponse
 from app.api.deps import agent_service_user
 from app.db.models import User
 from app.domain.guard.empathy import check_empathy
+from app.schemas.common import ApiResponse
 
 router = make_router(prefix="/api/v1/guard", tags=["guard-internal"])
 

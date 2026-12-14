@@ -38,9 +38,10 @@ import re
 import secrets as _secrets
 import sys
 import unicodedata
+from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -185,6 +186,9 @@ FIELD_MAPS: dict[str, dict[str, str]] = {
         "event_id": "final_event_id",
         "event_label": "event_label",
         "note": "note",
+        "user": "user_code",
+        "annotator_count": "annotator_count",
+        "consensus": "consensus",
     },
     "d2": {
         "photo_id": "photo_id",
@@ -193,6 +197,9 @@ FIELD_MAPS: dict[str, dict[str, str]] = {
         "event_id": "theme_event_id",
         "event_label": "theme_label",
         "note": "note",
+        "user": "user_code",
+        "annotator_count": "annotator_count",
+        "consensus": "consensus",
     },
     "e": {
         "correction_id": "error_id",
@@ -238,8 +245,11 @@ REQUIRED_COLUMNS: dict[str, set[str]] = {
     "a_distract": {"query_id", "query", "query_type", "null_reason", "collected_at"},
     "b": {"fragment_id", "text", "label", "label_confidence", "source", "collected_at"},
     "c": {"clip_id", "transcript", "duration_s", "collected_at"},
-    "d1": set(),
-    "d2": set(),
+    # 2026-12-02：事件级真值所必需；缺列/空值一律不写半真值。
+    "d1": {"photo_id", "timestamp", "event_id", "event_label", "user",
+           "annotator_count", "consensus"},
+    "d2": {"photo_id", "timestamp", "event_id", "event_label", "user",
+           "annotator_count", "consensus"},
     "e": {"correction_id", "text", "predicted", "corrected", "collected_at"},
     "f": set(),
     "g": {"guardrail_id", "input_text", "layer", "verdict", "action", "collected_at"},
@@ -313,6 +323,7 @@ class Ctx:
     strict_layer: bool = False
     xlsx_dir: Path = XLSX_DIR_DEFAULT
     data_dir: Path = DATA_DIR
+    d_collected_at: str | None = None  # D 批无该列；缺省用表文件日期兜底
 
 
 # ---------------------------------------------------------------- 小工具
@@ -954,9 +965,10 @@ def convert_c(sources: list[Source], ctx: Ctx) -> BatchResult:
 
 
 _D_SKELETON = {
-    "reason": "D 批 excel 只有**照片明细**，缺少真值所需的全部结构性字段，无法产出合格真值",
-    "missing_fields": ["set_id", "window", "time_span", "photo_refs", "annotator_count", "consensus",
-                       "expected_l1（short）/ expected_l3（long）", "user_id_hashed"],
+    "reason": "D 批没有可产出的事件级真值：0 行，或存在未通过事件级校验的事件（见 blockers）",
+    "missing_fields": ["通过校验的 final_event_id/theme_event_id 分组",
+                       "事件内一致的 event_label/theme_label",
+                       "满足窗口要求的 time_span", "≥2/3 的 consensus", "annotator_count", "user_code"],
     "why_not_auto": (
         "consensus 是 2-3 人**独立标注后**的共识比例（规格要求 ≥2/3），"
         "自动编造共识即伪造真值。且 D1 的 final_event_id 只在示例区有 5 行、"
@@ -999,20 +1011,243 @@ _F_SKELETON = {
 }
 
 
+_D_RATIO_RE = re.compile(r"^\s*(\d+)\s*/\s*(\d+)\s*$")
+_D_MAX_SHORT_DAYS = 5
+_D_LONG_MIN_DAYS = 20
+_D_LONG_MAX_DAYS = 40
+
+
+def _parse_ratio(value: Any) -> tuple[int, int] | None:
+    m = _D_RATIO_RE.match(_s(value))
+    if not m:
+        return None
+    agree, total = int(m.group(1)), int(m.group(2))
+    if total < 1 or agree > total:
+        return None
+    return agree, total
+
+
+def _d_slug(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", value.lower()).strip("-") or "x"
+
+
+def _int_cell(value: Any) -> int:
+    """Excel 数值单元格 → 正整数；3 / 3.0 / '3' 都接受，其余返回 0。"""
+    text = _s(value)
+    try:
+        number = float(text)
+    except ValueError:
+        return 0
+    return int(number) if number.is_integer() and number > 0 else 0
+
+
+def _d_photo_ref(photo_id: str, ctx: Ctx) -> tuple[str, bool]:
+    """photo_id → (相对仓库路径, 文件是否存在)。缺失时仍给出预期路径，由 blocker 提示。"""
+    name = Path(photo_id).name
+    stem = Path(name).stem
+    prefix = stem.split("-", 1)[0].lower() if "-" in stem else ""
+    root = ctx.data_dir / "d" / "photos"
+    sub = root / prefix if prefix else root
+    hit = resolve_media(sub, name) if sub.is_dir() else None
+    if hit is None and root.is_dir():
+        key = _media_key(name)
+        hits = [p for p in root.rglob("*") if p.is_file() and _media_key(p.name) == key]
+        if hits:
+            hit = max(hits, key=lambda p: (p.stat().st_mtime, p.name))
+    if hit is None:
+        expected = root / (prefix or "unknown") / f"{stem}.jpg"
+        try:
+            return expected.resolve().relative_to(ROOT).as_posix(), False
+        except ValueError:
+            return expected.as_posix(), False
+    try:
+        return hit.resolve().relative_to(ROOT).as_posix(), True
+    except ValueError:
+        return hit.as_posix(), True
+
+
+def _default_collected_at(path: Path) -> str:
+    """D 批 excel 无 collected_at 列：用表文件日期兜底（方案 2）。"""
+    try:
+        mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC).astimezone()
+    except OSError:
+        mtime = datetime.now(UTC).astimezone()
+    return mtime.strftime("%Y-%m-%dT00:00:00+08:00")
+
+
+def _convert_d_rows(
+    rows: list[RawRow], source: Source, ctx: Ctx, *, window: str, collected_at: str
+) -> tuple[list[dict], list[Blocker]]:
+    """按 (user_code, event_id) 聚合为事件级记录；不合规事件 skip，不写半真值。"""
+    groups: dict[tuple[str, str], list[dict]] = defaultdict(list)
+    blockers: list[Blocker] = []
+
+    for row in rows:
+        v = row.values
+        photo = _s(v.get("photo_id"))
+        user = normalize_user(v.get("user"))
+        event_id = _s(v.get("event_id"))
+        label = _s(v.get("event_label"))
+        iso = _iso(v.get("timestamp"))
+        ratio = _parse_ratio(v.get("consensus"))
+        ann = _int_cell(v.get("annotator_count"))
+        missing = [
+            name for name, val in (
+                ("photo_id", photo), ("timestamp", iso), ("event_id", event_id),
+                ("event_label", label), ("user_code", user),
+            ) if not val
+        ]
+        if missing:
+            blockers.append(_base_blocker(
+                source, row, photo or None, "-", "ROW_FIELD_MISSING",
+                f"缺字段 {missing}", "skip",
+            ))
+            continue
+        if ratio is None:
+            blockers.append(_base_blocker(
+                source, row, photo, "consensus", "CONSENSUS_INVALID",
+                f"consensus={_safe_value(v.get('consensus'), 'consensus')}（应为 n/m）", "skip",
+            ))
+            continue
+        if ann < 1:
+            blockers.append(_base_blocker(
+                source, row, photo, "annotator_count", "ANNOTATOR_COUNT_INVALID",
+                f"annotator_count={_safe_value(v.get('annotator_count'), 'annotator_count')}", "skip",
+            ))
+            continue
+        groups[(user, event_id)].append({
+            "row": row, "photo": photo, "label": label, "iso": iso,
+            "ratio": ratio, "ann": ann, "note": _s(v.get("note")),
+        })
+
+    records: list[dict] = []
+    seen_ids: set[str] = set()
+    for (user, event_id), items in groups.items():
+        rid = f"{user}/{event_id}"
+        labels = sorted({it["label"] for it in items})
+        if len(labels) > 1:
+            blockers.append(_base_blocker(
+                source, items[0]["row"], rid, "event_label", "LABEL_INCONSISTENT",
+                f"同一事件内事件名不唯一：{labels}", "skip",
+            ))
+            continue
+        dts = [datetime.fromisoformat(it["iso"]) for it in items]
+        span_days = (max(dts).date() - min(dts).date()).days
+        if window == "short" and span_days > _D_MAX_SHORT_DAYS:
+            blockers.append(_base_blocker(
+                source, items[0]["row"], rid, "timestamp", "WINDOW_TOO_LONG",
+                f"D1 事件跨 {span_days} 天（应 ≤{_D_MAX_SHORT_DAYS} 天）", "skip",
+            ))
+            continue
+        if window == "long" and not (_D_LONG_MIN_DAYS <= span_days <= _D_LONG_MAX_DAYS):
+            blockers.append(_base_blocker(
+                source, items[0]["row"], rid, "timestamp", "WINDOW_UNEXPECTED",
+                f"D2 窗口 {span_days} 天（期望 ~30 天，允许 {_D_LONG_MIN_DAYS}–{_D_LONG_MAX_DAYS}）", "warn",
+            ))
+        below = [it for it in items if it["ratio"][0] / it["ratio"][1] < 2 / 3]
+        if below:
+            blockers.append(_base_blocker(
+                source, below[0]["row"], rid, "consensus", "CONSENSUS_BELOW_2_3",
+                "事件内存在 <2/3 的照片共识", "skip",
+            ))
+            continue
+        anns = sorted({it["ann"] for it in items})
+        if len(anns) > 1:
+            blockers.append(_base_blocker(
+                source, items[0]["row"], rid, "annotator_count", "ANNOTATOR_COUNT_MIXED",
+                f"事件内 annotator_count 不一致：{anns}；取最大值", "warn",
+            ))
+        min_item = min(items, key=lambda it: it["ratio"][0] / it["ratio"][1])
+        consensus = f"{min_item['ratio'][0]}/{min_item['ratio'][1]}"
+
+        photos: list[str] = []
+        for it in items:
+            if it["photo"] not in photos:
+                photos.append(it["photo"])
+        refs: list[str] = []
+        missing_media: list[str] = []
+        for photo in photos:
+            ref, exists = _d_photo_ref(photo, ctx)
+            refs.append(ref)
+            if not exists:
+                missing_media.append(photo)
+        if missing_media:
+            blockers.append(_base_blocker(
+                source, items[0]["row"], rid, "photo_id", "MEDIA_MISSING",
+                f"{len(missing_media)} 张照片在 research/truth-data/d/photos 下找不到", "warn",
+            ))
+
+        if window == "short":
+            by_date: dict[str, list[str]] = defaultdict(list)
+            for it, dt in zip(items, dts, strict=True):
+                by_date[dt.date().isoformat()].append(it["photo"])
+            expected_l1 = [
+                {"date": day, "item_ids": ids, "title": labels[0]}
+                for day, ids in sorted(by_date.items())
+            ]
+            expected_l3: list[dict] = []
+        else:
+            expected_l1 = []
+            expected_l3 = [{"theme": labels[0], "tags": [], "item_ids": photos}]
+
+        set_id = f"p-{_d_slug(user)}-{_d_slug(event_id)}"
+        if set_id in seen_ids:
+            set_id = f"{set_id}-{len(seen_ids) + 1}"
+        seen_ids.add(set_id)
+
+        record = {
+            "set_id": set_id,
+            "window": window,
+            "user_id_hashed": hash_user_id(user, ctx.salt),
+            "time_span": {"from": min(it["iso"] for it in items), "to": max(it["iso"] for it in items)},
+            "photo_refs": refs,
+            "expected_l1": expected_l1,
+            "expected_l2": [],
+            "expected_l3": expected_l3,
+            "annotator_count": max(anns),
+            "consensus": consensus,
+            "collected_at": collected_at,
+        }
+        notes = sorted({it["note"] for it in items if it["note"]})
+        if notes:
+            record["note"] = "；".join(notes)[:500]
+        records.append(record)
+
+    return records, blockers
+
+
 def convert_d(sources: list[Source], ctx: Ctx) -> BatchResult:
-    """D 批只出骨架 —— 见 _D_SKELETON 的理由。"""
-    result = BatchResult(batch="d", converted=False, skeleton=dict(_D_SKELETON))
+    """D1 → short（expected_l1）；D2 → long（expected_l3）。
+
+    严格口径：只要存在 hard/skip 级阻断（事件跨窗、事件名不一致、共识 <2/3、
+    缺字段），本批**不写任何正式产物**——宁可 0 条，也不写半真值。
+    """
+    result = BatchResult(batch="d")
     for source in sources:
-        read = read_sheet_rows(resolve_xlsx(ctx.xlsx_dir, source.xlsx), source)
-        _handle_read(read, source, result)
-        rows = read.rows
-        if not read.hard_errors:
-            result.rows_read += len(rows)
-        result.blockers.append(_base_blocker(
-            source, RawRow(0, {}), None, "-", "BATCH_NOT_CONVERTIBLE",
-            f"{source.sheet}: 读到 {len(rows)} 行照片明细，但缺真值结构字段 → 本批只出骨架，不写正式产物",
-            "hard",
-        ))
+        xlsx = resolve_xlsx(ctx.xlsx_dir, source.xlsx)
+        read = read_sheet_rows(xlsx, source)
+        if not _handle_read(read, source, result):
+            continue
+        result.rows_read += len(read.rows)
+        if not read.rows:
+            result.blockers.append(_base_blocker(
+                source, RawRow(0, {}), None, "-", "EMPTY_SHEET",
+                f"{source.sheet}: 0 行（本次不处理）", "warn",
+            ))
+            continue
+        collected = ctx.d_collected_at or _default_collected_at(xlsx)
+        records, blockers = _convert_d_rows(
+            read.rows, source, ctx,
+            window="short" if source.variant == "d1" else "long",
+            collected_at=collected,
+        )
+        result.records.extend(records)
+        result.blockers.extend(blockers)
+
+    blocking = any(b.severity in {"hard", "skip"} for b in result.blockers)
+    if not result.records or blocking:
+        result.converted = False
+        result.skeleton = dict(_D_SKELETON)
     return result
 
 
@@ -1267,9 +1502,11 @@ def write_reports(results: list[BatchResult], ctx: Ctx, dry_run: bool) -> tuple[
     report_dir = ctx.data_dir / "_reports"
     machine: dict[str, Any] = {"version": 1, "batches": {}}
     for res in results:
+        # converted=False 时 records 只是"候选"，没有落盘；不能记成 written（会假报）。
         machine["batches"][res.batch] = {
             "rows_read": res.rows_read,
-            "records_written": len(res.records),
+            "records_written": len(res.records) if res.converted else 0,
+            "records_built": len(res.records),
             "skipped": sum(1 for b in res.blockers if b.severity == "skip"),
             "warns": sum(1 for b in res.blockers if b.severity == "warn"),
             "converted": res.converted,
@@ -1281,8 +1518,10 @@ def write_reports(results: list[BatchResult], ctx: Ctx, dry_run: bool) -> tuple[
              "｜由 `scripts/convert_truth_xlsx.py` 生成", ""]
     for res in results:
         status = "✅ 已转出" if res.converted else "⚠️ 仅骨架"
+        written = len(res.records) if res.converted else 0
+        built = f"（候选 {len(res.records)} 条未写）" if not res.converted and res.records else ""
         lines.append(f"## 批 {res.batch.upper()} — {status}"
-                     f"（读 {res.rows_read} 行 → 写 {len(res.records)} 条）")
+                     f"（读 {res.rows_read} 行 → 写 {written} 条{built}）")
         lines.append("")
         if not res.converted and res.skeleton:
             lines.append(f"**不产出正式真值**：{res.skeleton.get('reason', '')}")
@@ -1368,7 +1607,16 @@ def main() -> int:
     parser.add_argument("--strict-layer", action="store_true",
                         help="A 批 layer 不做推断（只保留 time/person/place 同名词）")
     parser.add_argument("--dry-run", action="store_true", help="只解析与报告，不写盘")
+    parser.add_argument("--d-collected-at", default=None,
+                        help="D 批 collected_at 兜底值（默认取表文件日期）；格式 YYYY-MM-DD")
     args = parser.parse_args()
+
+    d_collected_at = None
+    if args.d_collected_at:
+        d_collected_at = _iso(args.d_collected_at)
+        if d_collected_at is None:
+            print(f"❌ --d-collected-at 无法解析：{args.d_collected_at!r}")
+            return 2
 
     data_dir = args.truth_dir
     salt = load_salt(init=args.init_salt, salt_path=data_dir / ".salt")
@@ -1387,7 +1635,7 @@ def main() -> int:
 
     known_ids = collect_known_ids(by_batch, args.xlsx_dir)
     ctx = Ctx(salt=salt, known_ids=known_ids, strict_layer=args.strict_layer,
-              xlsx_dir=args.xlsx_dir, data_dir=data_dir)
+              xlsx_dir=args.xlsx_dir, data_dir=data_dir, d_collected_at=d_collected_at)
 
     print(f"xlsx 目录：{args.xlsx_dir}")
     print(f"已知采集 id：B {len(known_ids['b'])} / C {len(known_ids['c'])} / D {len(known_ids['d'])}\n")
@@ -1402,11 +1650,14 @@ def main() -> int:
         hard = sum(1 for b in result.blockers if b.severity == "hard")
         mark = "⚠️" if not result.converted else ("❌" if hard else "✅")
         tail = f" → {path.name}" if path else " → 仅骨架（不写正式产物）"
-        print(f"[{mark}] 批 {batch}: 读 {result.rows_read} 行 → 写 {len(result.records)} 条"
+        written = len(result.records) if result.converted else 0
+        candidate = (f"（候选 {len(result.records)} 条未写）"
+                     if not result.converted and result.records else "")
+        print(f"[{mark}] 批 {batch}: 读 {result.rows_read} 行 → 写 {written} 条{candidate}"
               f"｜跳过 {skipped}｜告警 {warns}" + (f"｜硬失败 {hard}" if hard else "") + tail)
 
     json_path, md_path = write_reports(results, ctx, args.dry_run)
-    total = sum(len(r.records) for r in results)
+    total = sum(len(r.records) if r.converted else 0 for r in results)
     print(f"\n合计写出 {total} 条真值")
     if args.dry_run:
         print("（--dry-run：未写盘）")

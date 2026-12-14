@@ -138,8 +138,8 @@ def main() -> int:
     else:
         os.environ.setdefault("EMBED_DEVICE", "cuda")
 
+    from app.infra.vector_store import get_store
     from app.services.embedding import encode_dense, encode_sparse
-    from app.services.vector_store import get_store
 
     from research.rag_benchmark.run_eval import (
         BENCH_DIR,

@@ -100,10 +100,7 @@ def search_favorites(query: str = "", limit: int = 20) -> str:
             "success": True,
             "favorites": favorites,
             "total": len(favorites),
-            "message": (
-                "这些是 App 里的星标收藏（只有摘要）。"
-                "摘要为空或 sensitive=true 的条目不要展开内容。"
-            ),
+            "message": ("这些是 App 里的星标收藏（只有摘要）。摘要为空或 sensitive=true 的条目不要展开内容。"),
         },
         ensure_ascii=False,
     )

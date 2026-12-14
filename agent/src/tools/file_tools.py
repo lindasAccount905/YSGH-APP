@@ -85,9 +85,7 @@ _CARD_ITEM_FIELDS: frozenset[str] = frozenset(
 # include_text=True 时由 backend 返回。这里**永远保留在白名单里**，但投影时按
 # include_text 二次过滤：即便 backend 契约被改写、默认查询也回了 text，
 # 模型上下文里也不会出现正文（安全默认在 agent 侧再兜一层）。
-_TEXT_ITEM_FIELDS: frozenset[str] = frozenset(
-    {"text", "text_chars", "truncated", "text_status"}
-)
+_TEXT_ITEM_FIELDS: frozenset[str] = frozenset({"text", "text_chars", "truncated", "text_status"})
 
 
 def _project_card_items(raw_items: Any, *, include_text: bool = False) -> list[dict[str, Any]]:

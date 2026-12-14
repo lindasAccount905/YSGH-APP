@@ -25,9 +25,7 @@ from clients.backend_client import (
 )
 
 # backend 可能回更多字段；只投影定位需要的这几个，其余（尤其正文/图片）不进上下文。
-_EVENT_FIELDS: frozenset[str] = frozenset(
-    {"event_id", "title", "start_time", "item_count", "status"}
-)
+_EVENT_FIELDS: frozenset[str] = frozenset({"event_id", "title", "start_time", "item_count", "status"})
 
 
 def _project_events(raw_items: Any) -> list[dict[str, Any]]:

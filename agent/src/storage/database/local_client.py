@@ -26,8 +26,7 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Any
 
-from sqlalchemy import and_, create_engine, delete, func, or_, select, update
-from sqlalchemy import inspect as sa_inspect
+from sqlalchemy import and_, create_engine, delete, func, inspect as sa_inspect, or_, select, update
 
 # ⚠️ `on_conflict_do_nothing()` 只在 **PG 方言**的 insert 上有，通用的
 # `sqlalchemy.insert()` 没有 —— 用错的话在运行期才炸

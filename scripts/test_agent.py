@@ -429,7 +429,7 @@ def run_cleanup_test_collections() -> tuple[bool, str]:
     cmd = (
         "import sys; "
         "sys.path.insert(0, r'" + str(ROOT / "backend") + "'); "
-        "from app.services.vector_store import cleanup_test_collections; "
+        "from app.infra.vector_store import cleanup_test_collections; "
         "print('removed:', cleanup_test_collections())"
     )
     code, out = run([sys.executable, "-c", cmd])

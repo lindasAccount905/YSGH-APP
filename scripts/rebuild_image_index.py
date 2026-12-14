@@ -64,8 +64,8 @@ def _save_cache(cache: dict) -> None:
 def _reembed_and_write(content_id: str, image_path: str | None, caption: str | None,
                        payload: dict, collection: str | None) -> str:
     """重编码并写回（幂等：upsert_image_vec 走读回合并，不冲掉 text_vec/text_sparse）"""
+    from app.infra.vector_store import get_store
     from app.services.image_tower import encode_image_vector
-    from app.services.vector_store import get_store
 
     vec, space = encode_image_vector(image_path=image_path, caption=caption)
     get_store().upsert_image_vec(
@@ -79,8 +79,8 @@ def _rebuild_prod(max_n: int, dry_run: bool, cache: dict) -> tuple[int, int]:
     """生产：PG 里逐条照片回源 COS → 重编码。cos_key 就在 contents 行上，无需 join。"""
     from app.db.models import Content
     from app.db.session import SessionLocal
+    from app.infra.vector_store import default_collection
     from app.services.external.storage import get_storage_backend
-    from app.services.vector_store import default_collection
     from sqlalchemy import select
 
     done = failed = 0
@@ -117,7 +117,7 @@ def _rebuild_prod(max_n: int, dry_run: bool, cache: dict) -> tuple[int, int]:
 
 def _rebuild_bench(max_n: int, dry_run: bool, cache: dict) -> tuple[int, int]:
     """评测库：读已有图片点的 payload（含 caption），按 corpus.json 的本地图重编码。"""
-    from app.services.vector_store import get_store
+    from app.infra.vector_store import get_store
 
     corpus = BENCH / "corpus.json"
     paths: dict[str, str] = {}

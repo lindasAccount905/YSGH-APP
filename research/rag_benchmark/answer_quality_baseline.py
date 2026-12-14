@@ -38,8 +38,8 @@ TOP_N = 3
 
 
 def _search_hits(q: str, collection: str):
+    from app.domain.search import search
     from app.schemas.search import SearchQuery
-    from app.services.rag import search
 
     result = search(SearchQuery(q=q, limit=TOP_N), collection=collection)
     return [(h.content_id, h.text or "", h.score) for h in result.hits]

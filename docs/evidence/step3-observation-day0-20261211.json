@@ -1,0 +1,80 @@
+{
+  "snapshot": {
+    "observed_at_utc": "2026-12-11T08:13:06+00:00",
+    "host_time": "2026-12-11T16:13:06+08:00",
+    "uptime": "up 5 weeks, 4 days, 18 hours, 16 minutes",
+    "services": [
+      "active",
+      "active",
+      "active",
+      "active"
+    ],
+    "failed_units": 0,
+    "nrestarts": "NRestarts=0\n\nNRestarts=0\n\nNRestarts=0",
+    "health_api": "200",
+    "health_agent": "200",
+    "health_backend": "200",
+    "migration": "e7b8c9d0e1f2",
+    "public_tables": 54,
+    "sensitive_rows": 0,
+    "crypto_source_sha": "515d18c4158d3bcb94ad9be0dd1410aff3a482c2b7a4e4f32cf567e145f73a21",
+    "crontab_sha": "171dc60102212accff4c4e66721e1da6f791c458daefb01243fc71cdca2b68e2",
+    "api_working_dir": "/opt/yishu/releases/ys-7de26ec/backend",
+    "worker_cwd": [
+      "/opt/yishu/releases/ys-7de26ec/backend"
+    ],
+    "latest_backup": "/opt/yishu/backups/yishu-2026-12-11.dump",
+    "latest_backup_stat": "442395 2026-12-11 03:10:02.273942898 +0800",
+    "queue_high": 0,
+    "queue_low": 0,
+    "disk_root": "/dev/vda3        40G   23G   15G  61% /",
+    "mem": "Mem:           15325        2425        4824          51        8461       12899"
+  },
+  "checks": [
+    {
+      "check": "services_active",
+      "ok": true,
+      "detail": "active,active,active,active"
+    },
+    {
+      "check": "health_api",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "check": "health_agent",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "check": "health_backend",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "check": "no_failed_units",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "sensitive_rows_zero",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "backup_nonempty",
+      "ok": true,
+      "detail": "bytes=442395 /opt/yishu/backups/yishu-2026-12-11.dump"
+    },
+    {
+      "check": "backup_fresh_same_day",
+      "ok": true,
+      "detail": "host_date=2026-12-11 latest=/opt/yishu/backups/yishu-2026-12-11.dump"
+    }
+  ],
+  "summary": {
+    "checked": 8,
+    "failed": 0,
+    "failed_names": []
+  }
+}

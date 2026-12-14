@@ -1,4 +1,5 @@
 """T4 skill 渐进披露（2026-11-27；2026-12-01 由 5 个扩到 7 个）"""
+
 from __future__ import annotations
 
 import ast
@@ -51,7 +52,7 @@ def test_read_skill_is_whitelisted_and_path_safe() -> None:
     # 2026-12-01 口径变更（规范 §6.4 D1）：记人不再"先复述等点头"，改成直接写。
     # 原断言锁的是"复述+点头"，与产品决定相反，故改为锁新口径。
     assert "先记，不用问" in body
-    assert "第三人的敏感信息" in body      # 例外仍在：敏感/推断要先问
+    assert "第三人的敏感信息" in body  # 例外仍在：敏感/推断要先问
     for bad in ("../../etc/passwd", "__init__", "no-such-skill", ""):
         with pytest.raises(ValueError):
             read_skill_body(bad)
@@ -70,7 +71,6 @@ def test_skills_enter_assembler_but_tools_not_in_parity() -> None:
     assert 'skill_catalog=ctx.get("skill_catalog")' in source
     cfg = json.loads((REPO / "agent" / "config" / "agent_llm_config.json").read_text(encoding="utf-8"))
     assert len(cfg["tools"]) == 18  # skill 不改变工具数（#50/#20 纳入后 16→18）
-
 
 
 def test_skill_catalog_payload_feeds_assembler_skill_layer() -> None:

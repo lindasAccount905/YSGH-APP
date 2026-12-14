@@ -13,6 +13,7 @@
 所以这里锁住三条：有样例、有禁语、有第一句。锁的是"还在"，不是"写得好"——
 写得好不好只能人读（见 docs/回复措辞规范_v1.md §8）。
 """
+
 from __future__ import annotations
 
 import json
@@ -48,8 +49,8 @@ def test_card_has_voice(name: str, card: dict) -> None:
     assert str(card.get("first_message") or "").strip(), f"{name}: 缺 first_message"
 
     for i, pair in enumerate(ex):
-        assert str(pair.get("user") or "").strip(), f"{name}: 第 {i+1} 组样例缺 user"
-        assert str(pair.get("her") or "").strip(), f"{name}: 第 {i+1} 组样例缺 her"
+        assert str(pair.get("user") or "").strip(), f"{name}: 第 {i + 1} 组样例缺 user"
+        assert str(pair.get("her") or "").strip(), f"{name}: 第 {i + 1} 组样例缺 her"
 
 
 @pytest.mark.parametrize("name,card", _cards(), ids=[n for n, _ in _cards()])

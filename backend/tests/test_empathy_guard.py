@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import pytest
-
 from app.domain.guard.empathy import check_empathy
 
 

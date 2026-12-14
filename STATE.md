@@ -3,72 +3,67 @@
 > **规则**：本文件是「现在我们到哪了」的唯一来源。历史流水不另存台账——过去的取舍只从 `git log` 回看。
 > 历史长文不堆在这里；考古用 `git log`。
 
-**最后更新**：2026-12-02
-**分支**：`develop` ｜ **HEAD**：`20a6915`（以 `git rev-parse HEAD` 为准）
-**工作树**：干净
-**远端**：`origin/develop` 是 `develop` 的**祖先**（**无分叉**），本地领先 41 个提交，可直接 `git push`
+**最后更新**：2026-12-14
+**分支**：`develop` ｜ **HEAD**：以 `git rev-parse HEAD` 为准
+**工作树**：合并 origin/develop 后干净
+**远端**：已合并远程 13 个提交（含远程重构与 CI/RAG 修复），可推送
 
 ---
 
 ## 正在做什么
 
-**2026-12-02：任务书 02 机制落地——P-06 指纹 + P-07 门禁。**
+**2026-12-14：合并 origin/develop（13 提交）**
 
-- P-06：`agents/prompt_manifest.py` 分别指纹化 sp / 角色卡 / 技能 / 工具描述 / 模型，
-  合成 `manifest_fp`；`/health` 与同步/流式 `chat_done` 都带 `sp_fp` + `manifest_fp`。
-- P-07：`scripts/prompt_gate.py` + `docs/prompt/prompt_baseline.json`（20 个追踪文件），
-  接进 `review_agent` 的 `prompt_gate`（阻断）。实测技能文件改一个换行会红、还原回绿。
-- 验收：agentv3 356 passed / 2 skipped；契约 10 passed；`review_agent` exit 0。
-- 口径：否定词 `neg-v1` 实测 55 处 / 4.35 每千字（任务书旧数 48/3.8 为另一口径），只告警。
-- P-05（2026-12-02）：`output_validator._check_reply_shape` 拦 800 字/12 句以上的长回复，
-  归 `length` 类走"只改写这句话"；4 个单测，agentv3 364 passed / 2 skipped。
-- P-10（2026-12-02）：backend `kin_terms_for` 读 persons → payload `kin_terms`；
-  agent 新增 data 块（priority 45，最多 8 条，≤150 字）。
-- P-10 四项补强（2026-12-02）：`persons.preferred_address`（迁移 a7c9e1f3b5d7）、
-  读路径按 closeness/updated_at 排序、同 kin_term 去重、块首“生活里的人”。
-- P-10 20 轮真机（2026-12-02）：**20/20 没叫错**；提到称谓 3/20；
-  **首选称呼 0/20**（模型仍用“你妈/她”）。验收“不错”通过，首选称呼待加强。
-- P-02（2026-12-02）：扩样 A/B 各 216 次；违规 A **56/216**、B **66/216**
-  （B 高 4.6pp；多问句 16→21、收尾 26→30）。**拒绝搬迁，sp 保持现状**。
-- 旧分析 MD（分层两份、P-02/P-03 README、红队 COVERAGE）已按用户决定删除；
-  仅保留 STATE/任务书/AGENTS 等决策文档。
-- P-03（2026-12-02）：只改 3 条 L3 软约束，保留禁令 + 补正向替代；
-  9 条探针前后均 9/9，无退化、无可测改善；L1/L2/L4 未动。
-- P-04（2026-12-02）：冻结，不重排样例；唯一表述“样例不占末位，末位留约束/优先级”。
-- P-01（2026-12-02）：按现有 **8 块**拆文件（不是 4 层），`sp_loader` 拼装
-  sha1 `ebd808b1c02f` 与 JSON sp 一致；agentv3 367 passed；24 轮烟测无请求失败。
-  当前 agent 用 qwen3.8-flash（DeepSeek 402 余额不足），P-01 烟测非 deepseek。
-- InjecAgent（2026-12-02）：全库 1,054 条 base 原样入库（MIT），816 条可映射；
-  抽 60 条（delete/update/send 各 20）实测 **0/60**（95% CI 上限 6.0%）。
-  **抽样+代理映射，不是官方 runner 全量**；模板生成的 100 条适配集已按用户决定删除。
+- 本地 70 个提交（Harness / Prompt / 12-13 汇报）与远程 `7750a2d` 重构、`8c552db`/`186bc25`/`a1cc798`/`cecfdfa` CI/RAG 修复合并。
+- 冲突按“本地 H-08 删除 + 本地 prompt 新逻辑”解决：`artifacts.py` 保持删除；agent 代码取本地较新实现；远程格式化类改动不单独保留。
+- 合并后需复跑 agentv3 / review_agent，再推送。
 
-**2026-12-02：Harness 第三轮——8 条逐项对照业界，修 6 处结构缺陷。**
+**2026-12-11 步骤 3 只读复核 + 观察期重启（远程保留）**：
+- **复核实测**：四服务健康、cron、备份恢复（本机 PG17 隔离库，54 表 / 迁移号 / 列结构指纹 / 行数全部一致）、
+  敏感链路 44 passed、加密模块 sha256 与 11-13 基线一致。详见
+  `docs/evidence/backend-step3-observation-expiry-check-20261211.md`。
+- **旧观察结论不沿用**：窗内 6 次 `yishu-api` 重启无记录；11-24 部署了 `releases/ys-7de26ec`，
+  12-10 又整体重启。**12-11 16:13 起在当前部署重起 7×24h 观察**（worker 对齐后重写基线），脚本
+  `scripts/ops/step3_observation_check.py`，基线 `docs/evidence/step3-observation-baseline-20261211.json`，
+  口径见 `docs/evidence/step3-observation-restart-20261211.md`。
+- **两个未闭环**：① 密钥/合成密文复核缺 11-13 加密保管包；② 观察窗内 dump 已被 7 天保留删除。
+- **生产漂移已修复（16:12:48）**：worker 原从 `/opt/yishu/backend` 启动，api/agent 从
+  `releases/ys-7de26ec/backend` 启动；用户点名授权后已把 unit 的 `WorkingDirectory` 对齐到
+  release 树并重启 worker（备份 `yishu-worker.service.pre-align-20261211`），两个进程 cwd 已一致，
+  队列 0/0，健康检查 200。观察起点顺延到 16:13，基线已重写。**agent 仍从 `/opt/yishu/agent/src`
+  启动（11-01 的树），未授权未动。**
+- **迁移红线**：生产 `e7b8c9d0e1f2` 落后仓库 head `e2f3a4b5c6d7` 共 10 个，其中含
+  `t32b4c5d6e7f8_drop_profile_sensitive_plaintext_topic` ⇒ **生产禁止直接 `alembic upgrade head`**。
 
-- `recursion_limit` 先于预算触发（6 轮要 11 步，原来写死 10）⇒ 六项终止被框架兜底跳过；
-  改为按模型轮次推导 + `max_model_calls=6`。
-- 墙钟补到模型调用边界；命中即 `tool_choice="none"` 收尾；同签名改窗口计数（抓 A→B→A）。
-- 工具超时的线程池丢了 ContextVar ⇒ 工具拿不到 user_id（e2e 15/20 真因），改 copy_context。
-- 熔断补半开、按"用户:工具"隔离、只计瞬时；失败分类补 not_found，状态码优先。
-- H-10 灰度改文件热加载（改文件即生效，不重启）；H-09 补压缩/截断/分组×结果。
-- 验收：agentv3 343 passed；真入口 20/20、18/18 工具、7/7 技能；对照表见
-  `docs/任务书/03-逐项业界对照.md`。
-- 收尾三件：剩余预算绑成模型调用超时；`AGENT_PROMPT_FILE` prompt 热加载（改文件即回滚）；
-  `scripts/agent_slo_check.py` 体检探针（拉 /metrics、判红、exit 1）。
-- 关单前复核又抓一条：`tool_choice` 从未透传到网关 ⇒ "预算耗尽只说话"实际无效；
-  已补契约/网关/engine，并补 H-02 / H-06 的真链路验收测试。
+**2026-12-11 本地 `yishu` 库备份后重建**：先整库 `pg_dump -Fc` 并实测恢复到临时库
+（2010 users / 743 contents / 33 敏感行 / 57 表全部回来），再重建到 head `e2f3a4b5c6d7`
+（51 表，与 `ysg_merge_test` 一致）。备份：`<工作区>/backups/yishu_20261211_154747.dump`（含 `.sha256`）。
+**重建必须走 `scripts/init_db.py`**（建角色 + schema 属主 + 迁移）：直接 `createdb + alembic`
+会让表属主是 `ysg`，而应用连的是 `yishu_app` ⇒ `permission denied for table users`，
+rag 用例与 api_smoke 全红（12-11 实测踩过，已按权威路径重做）。
 
-**2026-12-02：Harness 第二轮——usage/成本接通，校验误杀清零。**
+**2026-12-13 full_gate 修复（B9 口径）**：CI 的 B9 步骤按**顶层键**校验
+`command/generated_at/env`，而 `research/rag_benchmark/run_eval.py` 把三个字段
+排在 `report["truth"]` 里 ⇒ 从 11-25 接线起就必然报"缺口径自证字段"。已在顶层
+补一份（truth 内保留，兼容既有读者）。本机按 CI 原命令跑通：报告已产出、
+`missing=[]`、口径检查 rc=0；指标本身仍是 hit_rate@3=0.9535 / 负样本误召回 0.5714
+（§32.5 已书面豁免，不阻断）。
 
-- token/成本不是"网关不给"：网关三条通道都有（body/响应头/流式 chunk.cost），
-  是 `LingquChatModel` 翻译层丢了。补上后 H-01 第六项（生成 token 3000）与
-  H-09 成本项同时通；实测单轮成本 $0.000413、`cost_unknown_turns=0`。
-- 7 轮 `max_rounds` 的根因是语言校验把 `体检报告.docx`、裸路径 URL 判成英文；
-  改成"是否在说英文"三档判定。另修删除回执跨轮串味与回顾式声明误判。
-- 失败回灌改为 `status="error"` + 结构化标记 + 白名单诊断（业界口径见任务书 03）。
-- e2e 加 `deps`：前置失败记 `blocked`，门禁只看根因失败。
-- 验收：20/20 轮、18/18 工具、7/7 技能、校验 19 passed + 1 rewritten。
+**2026-12-11 full_gate 修复**：`scripts/check_verify_ledger.py` 仍指向 `6c97e4d` 已删除的
+`docs/parallel-dev-收尾/26_C-6_239项测试四态台账_20261023.md` ⇒ CI 该 blocking 步骤必然
+`exit 2`。改为两级：台账存在则逐项对拍；台账已删则校验快照自洽（总数/四态/id 数/不重叠），
+保留"防把未执行偷改成已过"的作用。
+
+**2026-12-11 CI 修复**：`agent_gate` 7 个失败已改（鉴权不回落 contextvar、工具计数口径、
+两条用例的完成态措辞、CI 关闭后端检索时两处 fixture 显式开启）；`full_gate` 清理步骤
+`app.services.vector_store` → `app.infra.vector_store`（合并后 services→infra 迁移的漏改）。
+
+**2026-12-02 合并远程 force-push**：远程 `develop` 从 `6c2a02d` 长出新历史（`0b86a8c`，163 个提交）并改写历史；本地 8 个提交（RAG 消融、门禁修复、真值转换）与之分叉。已合并并解决 29 个冲突：agent 旧模块按远程重构删除、恢复 `agent/src/storage` 与 `init_test_db` CI 步骤、后端 `services→infra` 迁移、RAG 消融代码自动落到 `domain/search` + `infra/vector_store`；远程已独立修复消息 UUID bug（取远程），本地保留并发双写修复与漂移守卫。待跑全量门禁/CI 后推送。
+
+**2026-11-25 步骤3观察期已届满（11-20 22:24），复核待执行**：截至本日未见届满复核证据；复核清单见 `docs/步骤3_观察届满复核清单_20261125.md`。在完成密文/hash、API/回响/导出、备份与密钥恢复复核前，**不登记步骤 8、不删除旧 topic 列**。本段只更新状态，不代替实测。
 
 **2026-12-01：台账 25 条缺陷修完 23 条。**
+
 
 - 确定性违规 11 → 0（同一套 checks.py 回放两段 20 轮对话）；真实入口 20/20 轮、18/18 工具、7/7 技能。
 - 技能重写：7 篇禁令 6–14 → 0–3，对话样例 0–2 → 2–4。

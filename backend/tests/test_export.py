@@ -194,6 +194,7 @@ def test_profile_export_includes_sensitive_topics():
     注销时清除，导出时完整保留，避免用户备份后无法还原敏感设置。
     """
     from types import SimpleNamespace
+
     from app.infra.export import _profile_out
 
     class _FakeResult:

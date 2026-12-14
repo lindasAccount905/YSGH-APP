@@ -169,9 +169,9 @@ def _run_scale_point(size: int, n_queries: int = 50) -> dict:
     A-4（2026-10-14）修：索引与查询**都用 SCALE_COLLECTION**（此前两者不同库，
     P95 没测在实际语料上）。另加 warm-up 排除 BGE 冷加载，避免首次查询把 P95 抬高。
     """
-    from app.schemas.search import SearchQuery
-    from app.infra.embedding import encode_query
     from app.domain.search import search
+    from app.infra.embedding import encode_query
+    from app.schemas.search import SearchQuery
 
     corpus = _load_json(BENCH_DIR / "corpora" / "corpus_e_scale.json")["items"][:size]
     _reset_collection(SCALE_COLLECTION)
@@ -204,8 +204,8 @@ def _run_scale_point(size: int, n_queries: int = 50) -> dict:
 
 def _make_ranker(content_type: str | None = None, collection: str | None = None):
     """构造 ranker：query → [(id, score)]（可按类型过滤测路由/过滤）"""
-    from app.schemas.search import SearchQuery
     from app.domain.search import search
+    from app.schemas.search import SearchQuery
 
     col = collection or TEXT_BENCH_COLLECTION
 
@@ -420,8 +420,8 @@ def _eval_truth_queries(
 
 def _check_rewrite_case(case: dict, now=None) -> bool:
     """改写层单例正确性校验（§6.4：相对时间→filter 解析 + NER + 显式参数优先）"""
-    from app.schemas.search import SearchQuery
     from app.domain.search.rewrite import _rewrite_query
+    from app.schemas.search import SearchQuery
 
     params = case.get("params") or {}
     q = SearchQuery(q=case["query"], **{k: v for k, v in params.items() if k in ("place", "tag")})
@@ -671,6 +671,12 @@ def _run_truth_eval(args, report: dict) -> dict:
             or (d.get("kind") == "placeholder" and d.get("behavior_acc") == 0.0)
         ]
     report["truth"] = truth_block
+    # 口径自证**顶层也放一份**：CI 的 B9 步骤（.github/workflows/ci.yml）按顶层键
+    # 校验 command/generated_at/env，而这三个字段按评测分块排在 truth 里 ⇒ 两边
+    # 从 2026-11-25 接线起就没对上，报告再新也会被判"缺口径"。保留 truth 内的一份
+    # 以兼容既有读者，顶层这份供门禁读取。
+    for _key in ("command", "generated_at", "env"):
+        report[_key] = truth_block[_key]
     hr_txt = (f"hit_rate@3={hr3}（门禁 ≥{GATE['hit_rate@3']}）" if n_q
               else "hit_rate@3 无法判定（n_queries=0，没有可测查询）")
     neg_txt = (f"负样本误召回率={neg_rate}（{neg_fp_n}/{neg_n}）" if neg_n

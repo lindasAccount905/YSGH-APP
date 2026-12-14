@@ -23,7 +23,6 @@ import math
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from app.domain.search.rrf import normalize_alternates, rrf_fuse, time_proximity_weight
 
 

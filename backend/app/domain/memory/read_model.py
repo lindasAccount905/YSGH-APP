@@ -8,10 +8,10 @@ is reserved for a store failure (the API catches exceptions and returns it).
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
-from collections import Counter
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session

@@ -264,9 +264,7 @@ def test_save_memory_persists_and_dedups_end_to_end(monkeypatch):
         assert first.get("success") is True
         assert re.fullmatch(r"m_[0-9a-f]{12}", first["entry_id"])
         assert len(StubBackendHTTP.store) == 1
-        write_calls = [
-            c for c in StubBackendHTTP.calls if c["method"] == "POST" and c["url"].endswith("/memory/agent")
-        ]
+        write_calls = [c for c in StubBackendHTTP.calls if c["method"] == "POST" and c["url"].endswith("/memory/agent")]
         write_call = write_calls[0]
         assert write_call["json"]["evidence"] == [{"type": "message_id", "id": ctx.get("message_id")}]
         assert write_call["json"]["valid_from"] and write_call["json"]["recorded_at"]

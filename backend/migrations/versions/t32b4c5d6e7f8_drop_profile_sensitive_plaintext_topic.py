@@ -54,7 +54,6 @@ def _verify_plaintext_matches(connection) -> None:
         decrypt_topic,
         normalize_topic,
         topic_digest,
-        validate_profile_field_keys,
     )
 
     columns = {c["name"] for c in sa.inspect(connection).get_columns("profile_sensitive")}
