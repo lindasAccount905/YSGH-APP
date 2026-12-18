@@ -47,6 +47,8 @@ class PersonPort(Protocol):
     # §3.2 的 cursor 分页在真实查询里不存在（只有 limit）——删掉而非伪造。
     def list(self, user_id: str, *, limit: int = 50) -> list[Person]: ...
 
+    def list_kin(self, user_id: str, *, limit: int = 50) -> list[Person]: ...
+
     # 参数与 L1 create_person / L0 adapter 三处对齐：user_id 单独传，不把整个 DTO 塞进来
     # （DTO 里的 person_id 由 DB 生成，调用方不该提供）。
     # list 入参用 None 而非 [] 作默认，避免可变默认参数；实现侧统一归一为空列表。

@@ -125,7 +125,10 @@ def static_checks() -> list[dict]:
                 "ok": blocks.get("persona") == "system"
                 and blocks.get("base") == "system"
                 and blocks.get("memory_snapshot") == "data",
-                "detail": f"persona={blocks.get('persona')} base={blocks.get('base')} memory={blocks.get('memory_snapshot')}",
+                "detail": (
+                    f"persona={blocks.get('persona')} base={blocks.get('base')} "
+                    f"memory={blocks.get('memory_snapshot')}"
+                ),
             }
         )
     except Exception as exc:  # noqa: BLE001 —— 离线档缺依赖要如实报，而不是跳过
@@ -206,9 +209,6 @@ def _stream_chat(base_url: str, token: str, user: str, message: str, retries: in
         headers={"Content-Type": "application/json", "X-Agent-Token": token},
         method="POST",
     )
-    reply = ""
-    tools: list[str] = []
-    event = ""
     last_exc: Exception | None = None
     for attempt in range(retries):
         try:

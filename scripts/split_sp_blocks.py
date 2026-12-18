@@ -60,10 +60,12 @@ def main() -> int:
         )
 
     joined = "\n\n".join((OUT / item["file"]).read_text(encoding="utf-8").rstrip("\n") for item in manifest)
-    if hashlib.sha1(joined.encode()).hexdigest() != hashlib.sha1(sp.encode()).hexdigest():
+    if joined != sp:
         raise SystemExit("拼装结果与 JSON sp 不一致——拆分破坏了字节，拒绝落盘")
-    (OUT / "manifest.json").write_text(json.dumps({"blocks": manifest}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"8 块已写入 {OUT}；拼装 sha1={hashlib.sha1(joined.encode()).hexdigest()[:12]}；总长 {len(joined)}")
+    payload = json.dumps({"blocks": manifest}, ensure_ascii=False, indent=2)
+    (OUT / "manifest.json").write_text(payload + "\n", encoding="utf-8")
+    fingerprint = hashlib.sha1(joined.encode(), usedforsecurity=False).hexdigest()[:12]
+    print(f"8 块已写入 {OUT}；拼装 sha1={fingerprint}；总长 {len(joined)}")
     return 0
 
 

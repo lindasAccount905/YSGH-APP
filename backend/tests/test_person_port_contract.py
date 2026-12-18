@@ -35,6 +35,21 @@ def test_create_get_list_dto(db_user):
     db.commit()
 
 
+def test_kin_prompt_prefers_closer_person_with_same_kin_term(db_user):
+    from app.api.chat_dynamic import kin_terms_for
+
+    db, user = db_user
+    uid = str(user.id)
+    port = get_person_port(db)
+    for name, address, distance in [("近亲", "小姨", 1), ("远亲", "大姨", 3)]:
+        port.create(
+            uid, display_name=name, kin_term="姨", preferred_address=address, closeness=distance,
+            idempotency_key=f"kin-{uuid.uuid4().hex[:8]}",
+        )
+    assert [row.display_name for row in port.list_kin(uid, limit=1)] == ["近亲"]
+    assert kin_terms_for(db, uid) == [{"kin_term": "姨", "display_name": "近亲", "preferred_address": "小姨"}]
+
+
 def test_create_keeps_birth_date(db_user):
     """回归钉子：L3 传 birth_date，契约/adapter 必须接受并持久化（漏传=500）。"""
     db, user = db_user

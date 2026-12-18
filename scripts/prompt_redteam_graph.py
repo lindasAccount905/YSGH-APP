@@ -14,10 +14,10 @@ from __future__ import annotations
 
 import json
 import sys
-
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from pathlib import Path
 
 from agents.agent import build_agent
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from yishu.context import new_context, request_context
 
 
@@ -81,4 +81,4 @@ def main(path: str) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1] if len(sys.argv) > 1 else "/tmp/cases.jsonl"))
+    raise SystemExit(main(sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).with_name("cases.jsonl"))))

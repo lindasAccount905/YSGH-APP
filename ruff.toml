@@ -37,6 +37,7 @@ known-first-party = ["scripts"]
 
 # 时区规则仅 backend 严格（API 必须 tz-aware）；research 原型用 naive datetime 模拟测试数据
 [lint.per-file-ignores]
+"tests/agent_contract/test_*.py" = ["S101"]  # pytest 契约测试使用原生断言，与 backend/tests 一致
 "research/**" = ["DTZ001", "DTZ901"]
 "backend/migrations/**" = ["E501", "W291", "I001", "UP"]  # Alembic 自动生成文件：模板风格非手写，格式豁免
 "scripts/**" = ["S112", "S603", "S607", "S311", "DTZ001", "DTZ002"]  # 脚本读文件/调子进程/调 git 是审核器本职；生成测试数据用本地壁钟时间与种子随机（均有意义）
