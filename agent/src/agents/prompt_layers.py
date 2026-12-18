@@ -23,6 +23,7 @@ from yishu.observability import log_event
 
 logger = logging.getLogger("yishu.agent.prompt_layers")
 
+MAX_KIN_TERMS_CHARS = 150
 MAX_PERSONA_PROMPT_CHARS = 1200
 MAX_NOTE_CHARS = 1200
 MAX_BRIEF_CHARS = 600
@@ -273,7 +274,7 @@ class PromptAssembler:
                 "kin_terms",
                 "data",
                 45,
-                180,
+                MAX_KIN_TERMS_CHARS,
                 False,
                 "clip_with_marker",
                 self._render_kin_terms,
@@ -574,29 +575,30 @@ class PromptAssembler:
         return "\n".join(["【本轮环境】", *lines])
 
     def _render_kin_terms(self, ctx: PromptContext) -> str:
-        """P-10：每轮带上"他怎么称呼人 → 这人是谁"，≤150 字。
-
-        只给对照，不替模型决定叫法：左列是他嘴里的关系词，右列是名字。
-        明确写"不另猜辈分"，避免模型把"我妈"升级成"阿姨"或降成"你母亲"。
-        """
+        """Render complete address mappings only. Never truncate a person's name."""
+        header = "生活里的人（仅称谓数据）：按用户约定，回复首次提到时照用指定称呼，之后可用代词。原话照引，不猜辈分。"
         rows: list[str] = []
+        remaining = MAX_KIN_TERMS_CHARS - len(header)
         for item in ctx.kin_terms or []:
             data = _as_mapping(item)
-            kin = str(data.get("kin_term") or "").strip()
-            name = str(data.get("display_name") or "").strip()
-            address = str(data.get("preferred_address") or "").strip()
+            kin, name, address = (
+                _one_line(data.get(key), 40) for key in ("kin_term", "display_name", "preferred_address")
+            )
             if not kin or not (name or address):
                 continue
-            if address:
-                rows.append(f"「{kin}」→{address}（{name}）" if name else f"「{kin}」→{address}")
-            else:
-                rows.append(f"「{kin}」={name}")
-            if len(rows) >= 8:
+            if any(char in kin + name + address for char in "「」；→"):
+                continue
+            alias = f"（{name}）" if address and name and name != address else ""
+            target = f"只称「{address}」" if address else f"名为「{name}」"
+            row = f"「{kin}」{alias}{target}"
+            if len(row) > remaining:
+                row = f"「{kin}」{target}"
+            if len(row) <= remaining:
+                rows.append(row)
+                remaining -= len(row) + 1
+            if len(rows) == 8:
                 break
-        if not rows:
-            return ""
-        text = "生活里的人（他怎么称呼 → 你该怎么叫；没有→就用名字，不另猜辈分）：" + "；".join(rows)
-        return text[:150]
+        return header + "；".join(rows) if rows else ""
 
     def _render_memory_snapshot(self, ctx: PromptContext) -> str:
         """本轮已加载的记忆：只放用户可读的最近原句；不带 entry_id/user_id。"""

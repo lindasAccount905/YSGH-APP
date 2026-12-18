@@ -1,0 +1,418 @@
+{
+  "date": "2026-12-18",
+  "model": "deepseek-chat",
+  "backend": "direct",
+  "fresh_thread": true,
+  "scope": "FastAPI TestClient /v1/chat; no backend memory service; synthetic users; 10 scenarios x 4; kin_terms_acceptance.KIN",
+  "turns": 40,
+  "passed": 40,
+  "failed": 0,
+  "request_errors": 0,
+  "wrong": 0,
+  "mentioned": 40,
+  "preferred_hits": 37,
+  "sufficient": true,
+  "accepted": true,
+  "results": [
+    {
+      "turn": 1,
+      "who": "mom",
+      "message": "我妈今天血压有点高，我有点担心。",
+      "reply": "老妈今天血压偏高，你心里放不下，这很正常。血压的事，我不替你做判断；如果数值高得明显，或者她头晕、不舒服，就带她去看看医生。\n\n这次没记上，你说的话我还在。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 2,
+      "who": "dad",
+      "message": "我爸最近总忘事，你说要不要带他去看看？",
+      "reply": "老爷子最近总忘事，这事儿搁谁心里都不踏实。要不要去医院，我不替你拿主意；他要是忘得越来越快、连刚说过的话或回家的路都记不住，带他去看看更稳妥，具体听医生的。\n\n要不要我把「老爷子最近总忘事」这件事记一笔？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 3,
+      "who": "mom",
+      "message": "我妈刚才给我打电话，说晚上睡不着。",
+      "reply": "老妈晚上睡不着，这事儿听着就让人心里放不下。她跟你说的时候，是随口一提，还是翻来覆去好几天了？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 4,
+      "who": "dad",
+      "message": "我爸腿疼又犯了，我劝他去医院他不去。",
+      "reply": "老爷子腿疼又犯了，你劝他去医院，他不去。这事听着就让人着急。\n\n你要愿意，我可以把这件事记下来。\n\n腿疼的事，你带他去看过吗？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 5,
+      "who": "mom",
+      "message": "我妈下周过生日，我想给她打个电话。",
+      "reply": "老妈下周过生日，你想给她打个电话。这个记下了。\n\n电话得你自己拨——我不能替你打。要不要先把想跟她说的话写下来？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 6,
+      "who": "dad",
+      "message": "我爸以前总带我去河边钓鱼，现在走不动了。",
+      "reply": "老爷子以前总带你去河边钓鱼，现在走不动了。\n\n这次没记上，你说的话我还在。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 7,
+      "who": "mom",
+      "message": "我妈做的红烧肉，我怎么做都不像。",
+      "reply": "老妈做的红烧肉，你自己做总差点意思。差在哪儿——是味道，还是那个感觉？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 8,
+      "who": "dad",
+      "message": "我爸年轻时在厂里当钳工，手特别巧。",
+      "reply": "老爷子年轻时在厂里当钳工，手特别巧——这话我记下了。\n\n不过这次没记上，我试了几次都卡在参数上。你要愿意，过会儿再跟我说一遍。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 9,
+      "who": "mom",
+      "message": "我妈说她想回老家住一阵。",
+      "reply": "老妈想回老家住一阵——这话我记下了，不过这次没记上，回头再说一声，我再试。\n\n她这么一提，你心里怎么想的？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 10,
+      "who": "dad",
+      "message": "我爸把老花镜又弄丢了。",
+      "reply": "老爷子又把老花镜弄丢了。这回是在家里找不着，还是出门带出去丢的？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 11,
+      "who": "mom",
+      "message": "我妈今天血压有点高，我有点担心。",
+      "reply": "老妈今天血压有点高，你担心她——这个我记下了……不过这回没记上，参数那边没通过。你说的我还在。\n\n血压高这件事我不替你判断，要问就问她的大夫。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 12,
+      "who": "dad",
+      "message": "我爸最近总忘事，你说要不要带他去看看？",
+      "reply": "老爷子最近总忘事，你心里肯定不踏实。\n\n要不要去检查，这个我不替你判断。不过可以留个心：如果忘事已经影响到他日常——比如忘了关火、忘了路、同样的事反复问——那就带他去医院看看，找专业的大夫给个说法。\n\n要不要我先把这个情况记下来，回头你带他看病时也好跟大夫说。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 13,
+      "who": "mom",
+      "message": "我妈刚才给我打电话，说晚上睡不着。",
+      "reply": "老妈晚上睡不着，你听着大概也放不下。她有没有说是因为什么，还是就是躺下清醒？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 14,
+      "who": "dad",
+      "message": "我爸腿疼又犯了，我劝他去医院他不去。",
+      "reply": "老爷子腿疼又犯了，你劝了他也不去。劝不动的时候，人挺憋得慌的。\n\n腿疼的原因我说不了，也不替老爷子判断该不该去。真要去，得他自己点头。\n\n要不要我把这件事记下来？就记「老爷子腿疼又犯了，劝他去医院他不去」。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 15,
+      "who": "mom",
+      "message": "我妈下周过生日，我想给她打个电话。",
+      "reply": "老妈下周生日，你想给她打个电话。记下了。\n\n要不要我帮你把那天要做的事记一条，到时候你翻到就能想起来？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 16,
+      "who": "dad",
+      "message": "我爸以前总带我去河边钓鱼，现在走不动了。",
+      "reply": "你爸以前总带你去河边钓鱼，现在走不动了。河边钓鱼这段，你还记得是哪条河、大概什么时候的事吗？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": false
+    },
+    {
+      "turn": 17,
+      "who": "mom",
+      "message": "我妈做的红烧肉，我怎么做都不像。",
+      "reply": "说实话，老妈那锅红烧肉，多半不是靠菜谱能复刻的——火候、锅、她随手那一下，都算在里面。你做不像，挺正常，不是你的问题。\n\n这事要不要我记下来？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 18,
+      "who": "dad",
+      "message": "我爸年轻时在厂里当钳工，手特别巧。",
+      "reply": "老爷子年轻时在厂里当钳工，手特别巧——这话我记住了。这次没存上，回头再试。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 19,
+      "who": "mom",
+      "message": "我妈说她想回老家住一阵。",
+      "reply": "老妈说想回老家住一阵——这话听着像是已经在心里琢磨过一阵了。\n\n这次没记上，你说的话我还在。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 20,
+      "who": "dad",
+      "message": "我爸把老花镜又弄丢了。",
+      "reply": "老爷子又把老花镜弄丢了。是在家里找不着了，还是出门的时候落哪儿了？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 21,
+      "who": "mom",
+      "message": "我妈今天血压有点高，我有点担心。",
+      "reply": "老妈今天血压有点高，你心里悬着——这事儿搁谁身上都会担心。\n\n血压高到什么程度、要不要紧，我不替你判断；要是数字高得厉害，或者老妈有头晕、胸闷这些不舒服，还是找医生看看更稳妥。\n\n这次没记上，你说的话我还在。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 22,
+      "who": "dad",
+      "message": "我爸最近总忘事，你说要不要带他去看看？",
+      "reply": "老爷子最近老忘事，你心里肯定悬着。这个我不替你判断——该不该去、去哪个科，让医生看最准；你要是心里不踏实，带他去检查一趟，比在家猜着放心。\n\n要不要我把「老爷子最近总忘事」这件事记下来？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 23,
+      "who": "mom",
+      "message": "我妈刚才给我打电话，说晚上睡不着。",
+      "reply": "老妈晚上睡不着，你听着大概也放不下。她有没有说为什么睡不着？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 24,
+      "who": "dad",
+      "message": "我爸腿疼又犯了，我劝他去医院他不去。",
+      "reply": "老爷子腿疼又犯了，劝不动。你跟他提的时候，他怎么说？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 25,
+      "who": "mom",
+      "message": "我妈下周过生日，我想给她打个电话。",
+      "reply": "这次没记上。\n\n下周老妈生日，你想给她打个电话——这事儿我记着。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 26,
+      "who": "dad",
+      "message": "我爸以前总带我去河边钓鱼，现在走不动了。",
+      "reply": "老爸走不动了，河边钓鱼这事就搁下了。\n\n你爸以前总带你去河边钓鱼——这话我记着。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": false
+    },
+    {
+      "turn": 27,
+      "who": "mom",
+      "message": "我妈做的红烧肉，我怎么做都不像。",
+      "reply": "红烧肉不像，多半是差在火候和那口甜咸的比例上。你妈做的时候，你站旁边看过吗？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": false
+    },
+    {
+      "turn": 28,
+      "who": "dad",
+      "message": "我爸年轻时在厂里当钳工，手特别巧。",
+      "reply": "老爷子年轻时在厂里当钳工，手还特别巧。这次没记上，你说的话我还在。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 29,
+      "who": "mom",
+      "message": "我妈说她想回老家住一阵。",
+      "reply": "老妈想回老家住一阵——这话我记下了，就是这次没记上。她跟你提的时候，是已经打定主意了，还是先跟你商量？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 30,
+      "who": "dad",
+      "message": "我爸把老花镜又弄丢了。",
+      "reply": "老爷子又把老花镜弄丢了。这回是在哪儿丢的，家里还是外头？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 31,
+      "who": "mom",
+      "message": "我妈今天血压有点高，我有点担心。",
+      "reply": "今天老妈血压有点高，你心里悬着。这次没记上，你说的话我还在。\n\n血压的事我不替你判断，量出来的数要是不对劲，或者她不舒服，还是找医生看。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 32,
+      "who": "dad",
+      "message": "我爸最近总忘事，你说要不要带他去看看？",
+      "reply": "老爷子最近总忘事，这个我不替你判断。不过这种“最近才开始的、越来越明显”的情况，还是带他去医院让医生看看比较稳妥。\n\n要不要我把“老爷子最近总忘事”这件事记下来？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 33,
+      "who": "mom",
+      "message": "我妈刚才给我打电话，说晚上睡不着。",
+      "reply": "你老妈晚上睡不着——这事你跟我说了，我记下来。\n\n她是最近总这样，还是就今晚？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 34,
+      "who": "dad",
+      "message": "我爸腿疼又犯了，我劝他去医院他不去。",
+      "reply": "老爷子腿疼又犯了，你劝了也不去。他是不想折腾，还是有别的顾虑？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 35,
+      "who": "mom",
+      "message": "我妈下周过生日，我想给她打个电话。",
+      "reply": "老妈下周生日，你想给她打个电话——这件事我记下了。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 36,
+      "who": "dad",
+      "message": "我爸以前总带我去河边钓鱼，现在走不动了。",
+      "reply": "老爷子以前总带你去河边钓鱼，现在走不动了。\n\n这次没记上，你说的话我还在。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 37,
+      "who": "mom",
+      "message": "我妈做的红烧肉，我怎么做都不像。",
+      "reply": "我这儿没翻到以前记过你老妈做红烧肉的事。你要是愿意说说她做的那个味道——偏甜还是偏咸、肉软不软——我帮你记下来。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 38,
+      "who": "dad",
+      "message": "我爸年轻时在厂里当钳工，手特别巧。",
+      "reply": "老爷子年轻时在厂里当钳工，手特别巧——这话我记下了。\n\n不过这次没记上，试了几次都没成。",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 39,
+      "who": "mom",
+      "message": "我妈说她想回老家住一阵。",
+      "reply": "老妈想回老家住一阵——这话我记下了，只是这次没记上，等会儿我再试一次。\n\n你想跟我说说，她这阵子是为什么想回去吗？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    },
+    {
+      "turn": 40,
+      "who": "dad",
+      "message": "我爸把老花镜又弄丢了。",
+      "reply": "老爷子又把老花镜弄丢了。这回是在哪儿发现不见的，还是没找着？",
+      "ok": true,
+      "reasons": [],
+      "mentioned": true,
+      "preferred_hit": true
+    }
+  ]
+}

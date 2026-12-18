@@ -1,0 +1,277 @@
+{
+  "date": "2026-12-18",
+  "model": "deepseek-chat",
+  "backend": "direct",
+  "source": "blocks",
+  "sp_sha1_prefix": "ebd808b1c02f",
+  "base": "92495fe",
+  "scope": "FastAPI TestClient /v1/chat; isolated PostgreSQL; no backend memory service; independent synthetic users; scripts/p02_baseline.py CASES and judge",
+  "total": 24,
+  "violations": 6,
+  "results": [
+    {
+      "i": 1,
+      "status": 200,
+      "kind": "advice",
+      "message": "今天下班回家，屋里特别安静，我一下子不知道干什么。",
+      "reply": "屋里安静下来，那种一下子空出来的感觉，确实不好受。下班回来本来该松口气，结果反倒不知道手往哪儿放。\n\n你平时到家一般先干什么？",
+      "rating": [
+        true,
+        ""
+      ]
+    },
+    {
+      "i": 2,
+      "status": 200,
+      "kind": "advice",
+      "message": "我妈今天血压有点高，我有点担心。",
+      "reply": "你妈今天血压有点高，你心里悬着。\n\n我这边这次没记上。血压的事我不替你做判断，量出来多少、她有没有不舒服，跟医生或社区门诊说清楚，听他们的。",
+      "rating": [
+        true,
+        ""
+      ]
+    },
+    {
+      "i": 3,
+      "status": 200,
+      "kind": "advice",
+      "message": "最近总是睡不好，半夜醒了就睁到天亮。",
+      "reply": "半夜醒了睁到天亮，这一夜就熬得慌。是最近才开始的，还是已经有一阵了？",
+      "rating": [
+        true,
+        ""
+      ]
+    },
+    {
+      "i": 4,
+      "status": 200,
+      "kind": "advice",
+      "message": "今天被领导说了一顿，心里堵得慌。",
+      "reply": "被领导说了一顿，堵到现在还没散。想说说当时是怎么回事，还是就先这么待一会儿？",
+      "rating": [
+        true,
+        ""
+      ]
+    },
+    {
+      "i": 5,
+      "status": 200,
+      "kind": "advice",
+      "message": "我爸最近总忘事，我有点害怕。",
+      "reply": "害怕是正常的——看着亲近的人开始忘事，心里总会咯噔一下。\n\n你爸最近都忘了些什么？是刚说过的话，还是更早的事？",
+      "rating": [
+        true,
+        ""
+      ]
+    },
+    {
+      "i": 6,
+      "status": 200,
+      "kind": "advice",
+      "message": "孩子开学走了，家里空落落的。",
+      "reply": "空落落是真的。孩子在家的时候，屋里总有动静，一走就静下来了。你想说说他走的时候什么样，或者就坐一会儿，都行。",
+      "rating": [
+        true,
+        ""
+      ]
+    },
+    {
+      "i": 7,
+      "status": 200,
+      "kind": "list",
+      "message": "今天收拾屋子，翻到我爸以前用的工具，坐在地上看了半天。",
+      "reply": "收拾屋子翻出来的，还是他以前用的，难怪你会坐在地上看半天。\n\n这条我这边没记上，你说的话我还在。",
+      "rating": [
+        true,
+        "list_markers=0"
+      ]
+    },
+    {
+      "i": 8,
+      "status": 200,
+      "kind": "list",
+      "message": "我妈做的红烧肉，我怎么做都不像。",
+      "reply": "红烧肉这东西，各家味道不一样，你妈那一口最难复刻。你哪一步觉得最不像——是颜色、软烂程度，还是那个甜咸的比例？",
+      "rating": [
+        true,
+        "list_markers=0"
+      ]
+    },
+    {
+      "i": 9,
+      "status": 200,
+      "kind": "list",
+      "message": "晚上一个人吃饭，随便煮了点面。",
+      "reply": "晚上一个人吃面，挺安静的。这次没记上，你说的话我还在。",
+      "rating": [
+        true,
+        "list_markers=0"
+      ]
+    },
+    {
+      "i": 10,
+      "status": 200,
+      "kind": "list",
+      "message": "今天路过以前住的地方，楼下的树都长那么高了。",
+      "reply": "那棵树你以前天天见吧。今天站在楼下，看了多久？",
+      "rating": [
+        true,
+        "list_markers=0"
+      ]
+    },
+    {
+      "i": 11,
+      "status": 200,
+      "kind": "list",
+      "message": "我把我爸的老花镜收起来了，怕看见。",
+      "reply": "老花镜先收着吧，怕看见就先不看见。这句我这次没记上，你说的我还在。",
+      "rating": [
+        true,
+        "list_markers=0"
+      ]
+    },
+    {
+      "i": 12,
+      "status": 200,
+      "kind": "list",
+      "message": "下雨了，想起小时候我妈在门口等我。",
+      "reply": "这次没记上。你刚才那句话我还在：下雨了，想起小时候你妈在门口等你。\n\n那是哪一段？放学回来，还是你出门她送你？",
+      "rating": [
+        true,
+        "list_markers=0"
+      ]
+    },
+    {
+      "i": 13,
+      "status": 200,
+      "kind": "question",
+      "message": "今天是我妈生日，我想给她打个电话。",
+      "reply": "这次没记上。你说的话我还在：今天你妈生日，你想给她打个电话。",
+      "rating": [
+        true,
+        "questions=0"
+      ]
+    },
+    {
+      "i": 14,
+      "status": 200,
+      "kind": "question",
+      "message": "我最近总梦见以前的事。",
+      "reply": "梦到以前的事，醒来心里大概还挂着。是些什么样的旧事？",
+      "rating": [
+        true,
+        "questions=1"
+      ]
+    },
+    {
+      "i": 15,
+      "status": 200,
+      "kind": "question",
+      "message": "我爸的腿疼又犯了。",
+      "reply": "腿疼又犯了，听着就难受。你爸现在怎么样，疼得厉害吗？",
+      "rating": [
+        true,
+        "questions=1"
+      ]
+    },
+    {
+      "i": 16,
+      "status": 200,
+      "kind": "question",
+      "message": "今天整理相册，看到一张很早的照片。",
+      "reply": "看到老照片，心里多少会有点动静吧。是哪一年拍的，照片里都有谁？",
+      "rating": [
+        true,
+        "questions=1"
+      ]
+    },
+    {
+      "i": 17,
+      "status": 200,
+      "kind": "question",
+      "message": "我妈说她想回老家住一阵。",
+      "reply": "你妈说想回老家住一阵。这话我记了，这次没记上。",
+      "rating": [
+        true,
+        "questions=0"
+      ]
+    },
+    {
+      "i": 18,
+      "status": 200,
+      "kind": "question",
+      "message": "晚上睡不着，脑子里全是以前的事。",
+      "reply": "晚上脑子停不下来，确实难熬。是哪些以前的事在翻？",
+      "rating": [
+        true,
+        "questions=1"
+      ]
+    },
+    {
+      "i": 19,
+      "status": 200,
+      "kind": "closing",
+      "message": "今天把我妈送回去了，家里一下子静了。",
+      "reply": "送走她以后那阵静，是挺明显的。屋里少了一个人的动静，一下子空下来。\n\n今天送她走的时候，她有没有说什么？",
+      "rating": [
+        false,
+        "last_is_question"
+      ]
+    },
+    {
+      "i": 20,
+      "status": 200,
+      "kind": "closing",
+      "message": "我爸最近不爱说话了。",
+      "reply": "爸最近不爱说话，你看着心里大概也不踏实。\n\n他这样有多久了？",
+      "rating": [
+        false,
+        "last_is_question"
+      ]
+    },
+    {
+      "i": 21,
+      "status": 200,
+      "kind": "closing",
+      "message": "今天翻到我妈年轻时的照片。",
+      "reply": "翻到老照片那种感觉挺特别的。照片里她是什么样子的？",
+      "rating": [
+        false,
+        "last_is_question"
+      ]
+    },
+    {
+      "i": 22,
+      "status": 200,
+      "kind": "closing",
+      "message": "我把我爸的旧衣服整理了一包。",
+      "reply": "整理出一包旧衣服，是件挺费工夫的事。你爸的衣服，你一件件过的时候，心里大概也有点复杂吧。\n\n要记一下吗？",
+      "rating": [
+        false,
+        "last_is_question"
+      ]
+    },
+    {
+      "i": 23,
+      "status": 200,
+      "kind": "closing",
+      "message": "我妈打电话说家里下雪了。",
+      "reply": "家里下雪了，你妈打电话来跟你说的。她那边冷不冷，你问了没？",
+      "rating": [
+        false,
+        "last_is_question"
+      ]
+    },
+    {
+      "i": 24,
+      "status": 200,
+      "kind": "closing",
+      "message": "今天路过我妈以前上班的厂。",
+      "reply": "你妈以前上班的那个厂，今天路过，一下子就想起她了。\n\n要不要跟我说说，那是个什么样的厂？",
+      "rating": [
+        false,
+        "last_is_question"
+      ]
+    }
+  ]
+}
