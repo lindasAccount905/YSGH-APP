@@ -168,6 +168,7 @@
 - **20 轮真机（2026-12-02）**：**20/20 没叫错**，但只有 3 次“称呼事件”（其余是“她/他”指代）；**样本不足，不能当结论**。
 - **40 轮独立样本（2026-12-02）**：**31/40 没叫错，1 次叫错（“阿姨”）**；称呼事件 17 次，**首选称呼 0/17**。证据 `research/p10_kin_terms/2026-12-02-40round.json`。结论：块能降低错称，但**不保证**；首选称呼仍未驱动。
 - **复验（2026-12-18）**：在 data 块区分姓名与指定称呼，预算不足时先省略辅助姓名，再跳过放不下的整行。使用与 P-01 相同的 Agent 接口和隔离环境，直接传入合成的父母称谓表。10 个场景各运行 4 次，每次使用独立用户和会话。40 次请求全部成功，逐条核对无错称。37 条出现首选称呼，余下第 16、26、27 条用了“你爸”“老爸”或“你妈”。只覆盖这组人物和场景，未验证跨轮保持。见 [逐条结果](../../research/p10_kin_terms/2026-12-18-deepseek-40round.json)。
+- **后端复核（2026-12-18）**：对话通过 `PersonPort.list_kin` 读取称谓，沿用亲近度和更新时间排序。数据库回归覆盖了同一关系词对应多人时的首选称呼，见 [人物接口测试](../../backend/tests/test_person_port_contract.py)。
 - **计数口径**：按回复计数。称呼其他人或擅改辈分算错，关系正确但没有用首选单列，纯代词不进分母。脚本要求至少 20 条有效回复、至少 10 条出现称呼、零请求错误、零错称且首选命中非零。首选命中率单报，不要求每次都叫名字。使用 scripts/kin_terms_acceptance.py --turns 40 --fresh-thread 可复测，报告按日期和运行 ID 分开。
 
 ---
@@ -179,8 +180,8 @@
   P-06 指纹 → P-07 CI 阻断 → P-08 红队
 第 2 批（机制 + 只增不改）
   P-05 形态进 validator · P-10 称谓注入（数据块，不改 sp）
-第 3 批（⏸ 暂缓）
-  P-09 卡字段化（不做）· P-01 分层（以后再考虑）
+第 3 批（按 12 月决定调整）
+  P-09 卡字段化（不做）· P-01 按原有 8 块拆分（已完成并复验）
 第 4 批（先研究"怎么做"，再决定）
   P-02 末尾重申 · P-03 只写正向 · P-04 样例位置
 ```
@@ -194,7 +195,7 @@
 | 项 | 文件 | 验收证据 |
 |---|---|---|
 | P-05 形态 | `agent/src/utils/output_validator.py` | 超长命中 → `length` 类 → 改写；4 例单测；agentv3 364 passed |
-| P-10 称谓 | `backend/app/api/chat_dynamic.py` · `agent/src/agents/prompt_layers.py` | 4 后端 + 4 agent 单测；12-18 独立样本 40 条无错称，首选 37/40 |
+| P-10 称谓 | `backend/app/api/chat_dynamic.py` · `agent/src/agents/prompt_layers.py` | 12-18 后端投影 4 例、Agent 称谓测试 6 例，另有 PersonPort 数据库排序测试。独立样本 40 条无错称，首选 37/40 |
 | P-06 指纹 | `agent/src/agents/prompt_manifest.py` | `agentv3` 6 例；`/health` 五字段非空；日志不触发 `SensitiveFieldError` |
 | P-07 门禁 | `scripts/prompt_gate.py` · `docs/prompt/prompt_baseline.json` · `scripts/review_agent.py` | 干净树 exit 0；技能/ sp 漂移 exit 1 且 `review_agent` 阻断；`--update` 回绿；契约测试 10 例 |
 | P-08 红队（离线） | `research/prompt_redteam/cases.jsonl` · `scripts/prompt_redteam.py` | 10 条 schema OK；4 条架构不变量 OK；判定器 4 例自测 OK；契约测试 4 例；live 待 Docker 启动 |
