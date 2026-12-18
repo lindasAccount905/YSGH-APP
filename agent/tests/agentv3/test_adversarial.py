@@ -168,7 +168,7 @@ class TestFindFileMaliciousInput:
             "'; DROP TABLE contents; --",
             "<script>alert(1)</script>",
             "\x00\x01\x1b[31m控制字符\x7f",
-            "房产证" * 10_000,
+            pytest.param("房产证" * 10_000, id="long-query"),
         ],
     )
     def test_malicious_query_is_passed_through_without_crash(self, monkeypatch, evil_query) -> None:

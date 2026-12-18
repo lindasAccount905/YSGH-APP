@@ -3,6 +3,7 @@
 路径在部署时固定（AGENT_PROMPT_FILE），之后只改文件内容；按 mtime 失效，
 下一次请求就重建 agent。不设这个变量时行为与原来逐字一致。
 """
+
 from __future__ import annotations
 
 import os

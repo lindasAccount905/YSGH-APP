@@ -31,7 +31,7 @@ import os
 
 logger = logging.getLogger("yishu.agent.rollout")
 
-_CACHE: tuple[float, int] | None = None   # (mtime, pct)
+_CACHE: tuple[float, int] | None = None  # (mtime, pct)
 
 
 def reset_cache() -> None:

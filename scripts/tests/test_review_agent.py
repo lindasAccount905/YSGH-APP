@@ -70,6 +70,22 @@ def test_scope_files_full_axes_keep_their_distinct_semantics(monkeypatch, fake_r
     assert "agent/vendor/linger-upstream/lib.test.ts" in secrets  # 由 check_secrets 可见地排除
 
 
+def test_fast_scope_reads_real_index_even_with_unstaged_edits(monkeypatch, fake_repo):
+    """Exercise git itself: a misplaced --cached must not silently select the working tree."""
+    run = review_agent.run
+    monkeypatch.setattr(review_agent, "run", lambda args: run(args, cwd=fake_repo))
+    assert review_agent.run(["git", "init", "-q"])[0] == 0
+    staged = fake_repo / "称谓.py"
+    dirty = fake_repo / "other.py"
+    staged.write_text("value = 1\n", encoding="utf-8")
+    dirty.write_text("value = 2\n", encoding="utf-8")
+    assert review_agent.run(["git", "add", "--", staged.name, dirty.name])[0] == 0
+    dirty.write_text("value = 3\n", encoding="utf-8")
+    syntax, lint, secrets = review_agent._scope_files(full=False)
+    assert set(syntax) == set(secrets) == {staged.name, dirty.name}
+    assert lint == [staged.name]
+
+
 def test_scope_files_fast_only_staged_and_lint_skips_dirty(monkeypatch, fake_repo):
     """快模式仍只扫本次提交文件；有未暂存改动的文件只跳过 lint。"""
     staged = ["backend/app/a.py", "dirty.py", "client/x.uts", "agent/vendor/v.ts"]

@@ -4,3 +4,8 @@
 *.py text eol=lf
 *.uvue text
 *.uts text
+# Prompt gate hashes raw bytes. Keep Windows checkouts identical to the committed baseline.
+agent/config/agent_llm_config.json text eol=lf
+agent/config/prompts/**/*.md text eol=lf
+agent/config/prompts/sp/manifest.json text eol=lf
+agent/src/skills/**/*.md text eol=lf

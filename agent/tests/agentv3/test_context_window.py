@@ -3,6 +3,7 @@
 旧实现 `merged[-MAX_MESSAGES:]` 可能把 assistant 的 tool_calls 与它的 tool 回执
 从中间切开 ⇒ 开头是孤儿 ToolMessage、末尾悬空 tool_call，下一次请求 400 或模型误读。
 """
+
 from __future__ import annotations
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -31,11 +32,7 @@ def test_cut_lands_on_user_message_and_marks_truncation(monkeypatch):
     # 第二条必须是用户消息：不能以孤儿 ToolMessage / AIMessage 开头
     assert isinstance(old[1], HumanMessage)
     # 每条 tool 回执都能找到它对应的 tool_call
-    call_ids = {
-        call["id"]
-        for m in old
-        for call in (getattr(m, "tool_calls", None) or [])
-    }
+    call_ids = {call["id"] for m in old for call in (getattr(m, "tool_calls", None) or [])}
     for m in old:
         if isinstance(m, ToolMessage):
             assert m.tool_call_id in call_ids

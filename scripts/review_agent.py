@@ -178,7 +178,7 @@ def _git_files(cached: bool) -> list[str]:
     """
     args = ["git", "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=ACMR"]
     if cached:
-        args.insert(2, "--cached")
+        args.append("--cached")
     code, out = run(args)
     if code != 0 or not out.strip():
         return []

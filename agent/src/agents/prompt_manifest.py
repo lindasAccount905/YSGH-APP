@@ -238,9 +238,9 @@ def compute_manifest(variant: str = "B") -> dict:
         "model": model,
     }
     # 规范化 JSON（键排序 + 紧凑分隔符）⇒ 同一份输入永远同一串字节 ⇒ 同一 fp。
-    body["manifest_fp"] = _sha1_text(
-        json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    )[:FP_CHARS]
+    body["manifest_fp"] = _sha1_text(json.dumps(body, ensure_ascii=False, sort_keys=True, separators=(",", ":")))[
+        :FP_CHARS
+    ]
 
     with _CACHE_LOCK:
         _CACHE["key"] = cache_key

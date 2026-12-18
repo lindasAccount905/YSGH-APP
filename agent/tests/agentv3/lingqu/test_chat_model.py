@@ -410,6 +410,7 @@ def test_timeout_kwarg_reaches_gateway_request():
 
 def test_tool_choice_none_is_forwarded_to_gateway():
     """收尾轮靠 tool_choice="none" 让模型只说话；这一层丢了，收尾就是假的。"""
+
     @tool
     def search_memories(query: str) -> str:
         """搜索。"""

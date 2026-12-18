@@ -6,9 +6,8 @@
   ② 预算耗尽后应给最后一次模型调用 `tool_choice="none"`（OpenAI/Anthropic 同款），
      让模型只能说话，而不是继续提议工具、被中间件一条条挡掉。
 """
-from __future__ import annotations
 
-from types import SimpleNamespace
+from __future__ import annotations
 
 import pytest
 
@@ -101,7 +100,7 @@ def test_rollout_file_hot_reload_without_restart(tmp_path, monkeypatch):
     path = tmp_path / "rollout.json"
     path.write_text(json.dumps({"pct": 0}), encoding="utf-8")
     monkeypatch.setenv("AGENT_ROLLOUT_FILE", str(path))
-    monkeypatch.setenv("AGENT_ROLLOUT_PCT", "100")   # env 优先级更低
+    monkeypatch.setenv("AGENT_ROLLOUT_PCT", "100")  # env 优先级更低
     rollout.reset_cache()
     assert rollout.rollout_pct() == 0
     assert rollout.variant_for("user-1") == "A"
@@ -140,5 +139,5 @@ def test_remaining_budget_is_bound_as_model_timeout(monkeypatch):
         seen["settings"] = req.model_settings
         return "ok"
 
-    getattr(wrapup_when_budget_spent, "wrap_model_call")(_Req(), handler)
+    wrapup_when_budget_spent.wrap_model_call(_Req(), handler)
     assert 5.0 <= seen["settings"]["timeout"] <= 10.0

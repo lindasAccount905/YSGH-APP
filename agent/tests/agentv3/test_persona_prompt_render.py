@@ -249,11 +249,11 @@ class TestEvidenceAnchorNeverLeaks:
 class TestNoToolsCacheMtimeGuard:
     """断言 E：改 sp 后无工具重试轮用新 prompt（可识别标记验证）。"""
 
-    def test_marker_change_rebuilds_no_tools_agent(self, monkeypatch) -> None:
+    def test_marker_change_rebuilds_no_tools_agent(self, monkeypatch, tmp_path) -> None:
         # pathlib: Path(base) / "/absolute/path" == Path("/absolute/path")，
-        # 因此把 LLM_CONFIG 指到工作区内的临时文件即可，绝不碰真实配置。
+        # 因此把 LLM_CONFIG 指到 pytest 临时文件即可，绝不碰真实配置。
         real_path = Path(agent_core.__file__).resolve().parents[2] / agent_core.LLM_CONFIG
-        cfg = Path(__file__).resolve().parent / "_tmp_llm_config_v2.json"
+        cfg = tmp_path / "llm_config_v2.json"
         obj = json.loads(real_path.read_text(encoding="utf-8"))
         captured: list[str] = []
 
@@ -281,4 +281,3 @@ class TestNoToolsCacheMtimeGuard:
         assert "【标记B】" in second["sp"], "mtime 守卫失效：重试轮仍用旧 prompt"
         assert "【标记B】" in captured[-1]
         monkeypatch.setattr(agent_core, "_AGENT_NO_TOOLS", None)
-        cfg.unlink(missing_ok=True)
