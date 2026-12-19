@@ -16,6 +16,7 @@
 这一层只做**工具侧**的事：读类工具在瞬时失败时自动退避重试；
 写类工具**绝不自动重试**（有副作用）；连续失败打开熔断。
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,12 +29,21 @@ from yishu.observability import log_event
 logger = logging.getLogger("yishu.agent.resilience")
 
 #: 读类工具：结果可重新获取，因此**可以**自动重试；写类一律不重试（副作用）
-READ_TOOLS = frozenset({
-    "search_memories", "get_recent_memories", "get_memory_stats",
-    "search_knowledge_collections", "get_knowledge_summary", "search_favorites",
-    "list_recent_events", "list_persons", "find_file", "fetch_url_content",
-    "export_knowledge_collections",
-})
+READ_TOOLS = frozenset(
+    {
+        "search_memories",
+        "get_recent_memories",
+        "get_memory_stats",
+        "search_knowledge_collections",
+        "get_knowledge_summary",
+        "search_favorites",
+        "list_recent_events",
+        "list_persons",
+        "find_file",
+        "fetch_url_content",
+        "export_knowledge_collections",
+    }
+)
 
 #: 最多额外重试几次（总尝试 = 1 + 2）
 MAX_RETRY = 2
@@ -71,7 +81,7 @@ def backoff_delay(attempt: int, retry_after: str = "") -> float:
     if hinted is not None:
         return hinted
     ceiling = min(MAX_DELAY, BASE_DELAY * (2 ** (attempt - 1)))
-    return random.uniform(0.0, ceiling)      # full jitter：AWS 推荐的最简形式
+    return random.uniform(0.0, ceiling)  # noqa: S311 —— full jitter：AWS 推荐的最简形式（非加密用途）
 
 
 def _key(tool: str) -> str:
@@ -101,7 +111,7 @@ def circuit_open(tool: str) -> bool:
     if probing:
         # 已经有一个探测在飞：别把整个后端再打一遍
         return True
-    item[2] = True          # 放行这一次，让调用方去试探
+    item[2] = True  # 放行这一次，让调用方去试探
     log_event("tool_circuit_half_open", level=logging.INFO, tool=tool, fails=fails)
     return False
 
@@ -191,23 +201,29 @@ def call(tool: str, handler, request, *, retryable: bool, timeout_s: float | Non
         # 服务端要求等太久（Retry-After 很大）⇒ 不睡、不重试：把"要等多久"交给模型转述，
         # 睡 30 秒只会让用户在 60 秒预算里等来一个迟到失败。
         too_long = delay > MAX_SLEEP
-        can_retry = (
-            retryable and kind == FAIL_TRANSIENT and attempts <= MAX_RETRY and not too_long
-        )
+        can_retry = retryable and kind == FAIL_TRANSIENT and attempts <= MAX_RETRY and not too_long
         if not can_retry:
             note_failure(tool, kind)
             log_event(
-                "tool_retry_give_up", level=logging.WARNING,
-                tool=tool, attempts=attempts, kind=kind,
-                retryable=retryable, wait_hint_s=int(delay) if too_long else 0,
+                "tool_retry_give_up",
+                level=logging.WARNING,
+                tool=tool,
+                attempts=attempts,
+                kind=kind,
+                retryable=retryable,
+                wait_hint_s=int(delay) if too_long else 0,
             )
             if result is None:
                 raise RuntimeError(last_err) from None
             return result, attempts, last_err
 
         log_event(
-            "tool_retry", level=logging.INFO,
-            tool=tool, attempt=attempts, kind=kind, delay_ms=int(delay * 1000),
+            "tool_retry",
+            level=logging.INFO,
+            tool=tool,
+            attempt=attempts,
+            kind=kind,
+            delay_ms=int(delay * 1000),
         )
         time.sleep(delay)
 

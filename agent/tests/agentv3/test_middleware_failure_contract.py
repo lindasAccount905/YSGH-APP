@@ -5,6 +5,7 @@
 真实链路里中间件会把正文替换成四类话术，文本标记就没了，于是第 9 项永不触发。
 这里用**真的 LangGraph 图 + 真的中间件 + 真的校验器**跑一遍，中间只把模型换成脚本替身。
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -102,9 +103,7 @@ def test_successful_tool_is_not_marked_as_failure():
                 msg = AIMessage(content="已经删掉了。")
             return ChatResult(generations=[ChatGeneration(message=msg)])
 
-    agent = create_agent(
-        _OkModel(calls=0), tools=[ok_tool], middleware=[handle_tool_errors], system_prompt="你是助手"
-    )
+    agent = create_agent(_OkModel(calls=0), tools=[ok_tool], middleware=[handle_tool_errors], system_prompt="你是助手")
     out = agent.invoke(
         {"messages": [HumanMessage(content="删掉")]},
         {"configurable": {"thread_id": "t2"}, "recursion_limit": 6},
@@ -127,7 +126,7 @@ def test_middleware_consults_budget_in_real_path():
     rb.reset()
     budget = rb.RunBudget(deadline_s=99, max_tool_calls=1, reserve_ratio=0, enforce=True)
     rb._LOCAL.budget = budget
-    assert budget.check("delete_memory", {"memory_id": "warmup"}) == ""   # 占掉唯一名额
+    assert budget.check("delete_memory", {"memory_id": "warmup"}) == ""  # 占掉唯一名额
     called = {"n": 0}
 
     def handler(_req):
@@ -146,9 +145,7 @@ def test_business_failure_with_http_200_is_marked_as_failure():
     """HTTP 200 + success=false 也是失败：否则"回复说存好了、工具其实拒绝了"没人发现。"""
     from types import SimpleNamespace
 
-    request = SimpleNamespace(
-        tool_call={"id": "c1", "name": "save_memory", "args": {"content": "x"}}
-    )
+    request = SimpleNamespace(tool_call={"id": "c1", "name": "save_memory", "args": {"content": "x"}})
 
     def handler(_req):
         return ToolMessage(
@@ -157,7 +154,7 @@ def test_business_failure_with_http_200_is_marked_as_failure():
             name="save_memory",
         )
 
-    msg = getattr(handle_tool_errors, "wrap_tool_call")(request, handler)
+    msg = handle_tool_errors.wrap_tool_call(request, handler)
     assert msg.status == "error"
     assert (msg.additional_kwargs or {}).get("tool_failed") is True
     assert "工具失败" in str(msg.content)

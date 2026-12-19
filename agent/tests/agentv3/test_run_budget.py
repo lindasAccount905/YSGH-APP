@@ -1,4 +1,5 @@
 """单轮预算与终止条件（H-01）+ 失败四类（H-07）。"""
+
 from __future__ import annotations
 
 import time
@@ -96,9 +97,10 @@ def test_classify_failure(text, exc, kind):
 
 def test_failure_reply_tells_next_step_not_just_failed():
     """四类话术必须各不相同，且都说清"下一步做什么"。"""
-    replies = {k: rb.failure_reply(k, "save_memory") for k in
-               (rb.FAIL_ARG, rb.FAIL_TRANSIENT, rb.FAIL_PERMISSION,
-                rb.FAIL_NOT_FOUND, rb.FAIL_UNKNOWN)}
+    replies = {
+        k: rb.failure_reply(k, "save_memory")
+        for k in (rb.FAIL_ARG, rb.FAIL_TRANSIENT, rb.FAIL_PERMISSION, rb.FAIL_NOT_FOUND, rb.FAIL_UNKNOWN)
+    }
     assert len(set(replies.values())) == 5
     assert "改对再试" in replies[rb.FAIL_ARG]
     assert "稍后再试" in replies[rb.FAIL_TRANSIENT]
@@ -120,15 +122,19 @@ def test_summary_shape():
 
 # ══ 工具计数不能一调用数两遍（2026-12-01 发现的老 bug）═══════════════════
 
+
 def _msgs():
     from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
     return [
         HumanMessage(content="看看我记过哪些人，顺便看收藏"),
-        AIMessage(content="", tool_calls=[
-            {"name": "list_persons", "args": {}, "id": "c1"},
-            {"name": "get_knowledge_summary", "args": {}, "id": "c2"},
-        ]),
+        AIMessage(
+            content="",
+            tool_calls=[
+                {"name": "list_persons", "args": {}, "id": "c1"},
+                {"name": "get_knowledge_summary", "args": {}, "id": "c2"},
+            ],
+        ),
         ToolMessage(content="{}", tool_call_id="c1", name="list_persons"),
         ToolMessage(content="{}", tool_call_id="c2", name="get_knowledge_summary"),
         AIMessage(content="好", tool_calls=[{"name": "search_favorites", "args": {}, "id": "c3"}]),
@@ -153,8 +159,10 @@ def test_proposed_but_unanswered_still_counted():
 
     from utils.output_validator import _count_tool_messages
 
-    msgs = [HumanMessage(content="x"), AIMessage(content="", tool_calls=[
-        {"name": "find_file", "args": {}, "id": "c9"}])]
+    msgs = [
+        HumanMessage(content="x"),
+        AIMessage(content="", tool_calls=[{"name": "find_file", "args": {}, "id": "c9"}]),
+    ]
     assert _count_tool_messages(msgs) == 1
 
 
@@ -163,8 +171,7 @@ def test_same_tool_total_cap_catches_arg_variation():
     2026-12-01 实测：模型换 limit/days 反复调同一个工具，signature 全不同，
     单靠"同签名重复"拦不住，最后撞 recursion_limit 整轮报废。
     """
-    b = rb.RunBudget(deadline_s=99, max_tool_calls=20, reserve_ratio=0,
-                     max_repeat=9, max_per_tool=3, enforce=True)
+    b = rb.RunBudget(deadline_s=99, max_tool_calls=20, reserve_ratio=0, max_repeat=9, max_per_tool=3, enforce=True)
     for _i, days in enumerate((7, 30, 90)):
         assert b.check("get_recent_memories", {"days": days}) == ""
         b.record("get_recent_memories")
@@ -179,8 +186,7 @@ def test_parallel_checks_cannot_overshoot_cap():
     """
     import threading
 
-    b = rb.RunBudget(deadline_s=99, max_tool_calls=2, reserve_ratio=0,
-                     max_per_tool=9, enforce=True)
+    b = rb.RunBudget(deadline_s=99, max_tool_calls=2, reserve_ratio=0, max_per_tool=9, enforce=True)
     allowed, lock = [], threading.Lock()
 
     def worker(i):
@@ -208,9 +214,9 @@ def test_token_cap_stops_next_tool_call():
     会在长会话里误杀；能失控的是生成与循环。
     """
     b = rb.RunBudget(deadline_s=99, max_tokens=300, reserve_ratio=0, enforce=True)
-    b.record_usage(80000, 100, 80100, 0.001)     # 输入很大但输出不多 → 不该拦
+    b.record_usage(80000, 100, 80100, 0.001)  # 输入很大但输出不多 → 不该拦
     assert b.check("search_memories", {"q": "x"}) == ""
-    b.record_usage(90000, 250, 90250, 0.0001)    # 输出累计 350 > 300
+    b.record_usage(90000, 250, 90250, 0.0001)  # 输出累计 350 > 300
     reason = b.check("get_recent_memories", {"days": 7})
     assert reason and "350 token" in reason
 
@@ -219,7 +225,7 @@ def test_cost_cap_uses_gateway_cost_not_a_guess():
     b = rb.RunBudget(deadline_s=99, max_cost_usd=0.01, reserve_ratio=0, enforce=True)
     b.record_usage(100, 50, 150, 0.006)
     assert b.check("save_memory", {}) == ""
-    b.record_usage(100, 50, 150, 0.006)          # 累计 0.012 > 0.01
+    b.record_usage(100, 50, 150, 0.006)  # 累计 0.012 > 0.01
     reason = b.check("list_persons", {})
     assert reason and "0.012" in reason
 
@@ -233,7 +239,7 @@ def test_usage_defaults_and_zero_cost_is_unknown():
     assert b.max_tokens == rb.DEFAULT_MAX_TOKENS == 3000
     assert b.max_cost_usd == 0.0
     b.record_usage(10, 5, 15, 0.002)
-    b.record_usage(10, 5, 15, None)              # 无成本的一次
+    b.record_usage(10, 5, 15, None)  # 无成本的一次
     assert b.tokens_total == 30
     assert b.cost_usd == pytest.approx(0.002)
     assert b.cost_known is True
@@ -244,6 +250,7 @@ def test_usage_counters_are_thread_safe():
     import threading
 
     b = rb.RunBudget(deadline_s=99)
+
     def worker():
         for _ in range(100):
             b.record_usage(1, 1, 2, 0.000001)
@@ -271,8 +278,7 @@ def test_per_tool_reservation_blocks_parallel_overshoot():
     """并行同工具：上限 2、6 个线程同时 check，只能放 2 个。"""
     import threading
 
-    b = rb.RunBudget(deadline_s=99, max_tool_calls=99, max_per_tool=2,
-                     reserve_ratio=0, enforce=True)
+    b = rb.RunBudget(deadline_s=99, max_tool_calls=99, max_per_tool=2, reserve_ratio=0, enforce=True)
     allowed, lock = [], threading.Lock()
 
     def worker(i):

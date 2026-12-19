@@ -15,9 +15,8 @@ from __future__ import annotations
 import json
 import sys
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-
 from agents.agent import build_agent
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from yishu.context import new_context, request_context
 
 
@@ -81,4 +80,5 @@ def main(path: str) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1] if len(sys.argv) > 1 else "/tmp/cases.jsonl"))
+    default_cases = "/tmp/cases.jsonl"  # noqa: S108 —— 容器内约定路径（见 docstring）
+    raise SystemExit(main(sys.argv[1] if len(sys.argv) > 1 else default_cases))

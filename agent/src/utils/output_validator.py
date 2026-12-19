@@ -75,8 +75,7 @@ def _classify_issues(issues: str) -> tuple[bool, str]:
 
 
 _REWRITE_SYSTEM = (
-    "你在帮一个陪伴型助手改写一句话。只做改写，不要解释，不要加引号或任何前缀，"
-    "不要声称已经保存/记录了对方说的话。"
+    "你在帮一个陪伴型助手改写一句话。只做改写，不要解释，不要加引号或任何前缀，不要声称已经保存/记录了对方说的话。"
 )
 
 
@@ -120,9 +119,7 @@ def _invoke_with_budget(messages: list, budget_s: float) -> str | None:
         _record_call_usage(out)
         text = getattr(out, "content", "") or ""
         if isinstance(text, list):
-            text = "".join(
-                str(part.get("text", "")) if isinstance(part, dict) else str(part) for part in text
-            )
+            text = "".join(str(part.get("text", "")) if isinstance(part, dict) else str(part) for part in text)
         return str(text).strip()
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -148,7 +145,7 @@ def _rewrite_reply_only(user_text: str, reply_text: str, issue: str) -> str | No
         f"你原本的回复：{reply_text[:600]}\n\n"
         f"这句话的问题：{issue[:200]}\n\n"
         "请改写这句话：先点到他说的具体内容（人/事/原话），接住他的感受；"
-        "不要给建议清单，不要评判，不要说\"记好了/已保存\"。只输出改写后的正文。"
+        '不要给建议清单，不要评判，不要说"记好了/已保存"。只输出改写后的正文。'
     )
     text = _invoke_with_budget(
         [SystemMessage(content=_REWRITE_SYSTEM), HumanMessage(content=prompt)],
@@ -162,8 +159,7 @@ _EMPATHY_SHORT_REPLY_CHARS = 30
 
 #: 判定"有没有提到对方说的东西"时排除的高频字（与 backend 守卫同一口径）。
 _STOP_CHARS = frozenset(
-    "的了在是我你他她它这那有就都也很还吗呢吧啊么和与跟把被给对从到说个不没要会能可先再才又"
-    "今昨明早晚点分秒周年月日"
+    "的了在是我你他她它这那有就都也很还吗呢吧啊么和与跟把被给对从到说个不没要会能可先再才又今昨明早晚点分秒周年月日"
 )
 
 
@@ -333,10 +329,7 @@ class OutputValidator:
         )
         for pat in patterns:
             if re.search(pat, ai_reply or ""):
-                return (
-                    "回复开头报了“存/记”的完成态（如“记好了”“记下了”）："
-                    "不要说这件事存没存好，直接回应他刚说的人或事"
-                )
+                return "回复开头报了“存/记”的完成态（如“记好了”“记下了”）：不要说这件事存没存好，直接回应他刚说的人或事"
         return ""
 
     # ── H-06：完成声明必须对得上工具回执 ────────────────────────────
@@ -379,7 +372,7 @@ class OutputValidator:
         """
         names: list[str] = []
         for m in self._this_turn_messages(messages):
-            for call in (getattr(m, "tool_calls", None) or []):
+            for call in getattr(m, "tool_calls", None) or []:
                 name = call.get("name") if isinstance(call, dict) else getattr(call, "name", "")
                 if name:
                     names.append(str(name))
@@ -421,7 +414,7 @@ class OutputValidator:
         turn = self._this_turn_messages(messages)
         earlier = messages[: len(messages) - len(turn)] if turn else messages
         for m in earlier:
-            for call in (getattr(m, "tool_calls", None) or []):
+            for call in getattr(m, "tool_calls", None) or []:
                 name = call.get("name") if isinstance(call, dict) else getattr(call, "name", "")
                 if str(name) in self._DELETE_TOOLS:
                     return True
@@ -674,10 +667,7 @@ class OutputValidator:
         chars = len(text)
         sentences = len(re.findall(r"[。！？!?]+", text))
         if chars > _MAX_REPLY_CHARS or sentences > _MAX_REPLY_SENTENCES:
-            return (
-                f"{_SHAPE_MARKER}（{chars} 字 / {sentences} 句）："
-                "压到 3–5 句以内，先给结论，删掉解释和重复"
-            )
+            return f"{_SHAPE_MARKER}（{chars} 字 / {sentences} 句）：压到 3–5 句以内，先给结论，删掉解释和重复"
         return ""
 
     def _check_format_compliance(self, text: str) -> str:
@@ -1125,8 +1115,10 @@ def run_agent_with_validation(
                     )
                     return _finish(result, "empathy_rewritten")
                 log_event(
-                    "empathy_rewrite_still_fails", level=logging.WARNING,
-                    round=round_num, issues=issues2[:100],
+                    "empathy_rewrite_still_fails",
+                    level=logging.WARNING,
+                    round=round_num,
+                    issues=issues2[:100],
                 )
 
         if not will_retry:

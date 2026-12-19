@@ -1,4 +1,5 @@
 """P-10：称谓对照每轮可见，且只占一个 data 块、不超过 150 字。"""
+
 from __future__ import annotations
 
 from agents.prompt_layers import PromptAssembler

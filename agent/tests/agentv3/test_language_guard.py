@@ -5,6 +5,7 @@ issue 全是"这段回复里夹了英文"。逐条看回复，夹的是 **文件
 模型改写两遍也去不掉（用户问的就是那个文件），白烧改写调用。
 根因是旧规则 `[a-zA-Z]{3,}` 把任何 3 个以上字母的片段都算英文。
 """
+
 from __future__ import annotations
 
 import pytest

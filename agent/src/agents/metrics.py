@@ -11,6 +11,7 @@
 不追求完整观测体系，只求"出问题时能看见"，而不是靠用户投诉。
 进程重启即归零——这是刻意的：这些是"运行态"，不是业务数据。
 """
+
 from __future__ import annotations
 
 import threading
@@ -20,15 +21,15 @@ _LOCK = threading.Lock()
 
 _STATE: dict[str, float] = {}
 _DIST: dict[str, Counter] = {
-    "prompt_chars": Counter(),      # 按 2k 分桶的上下文长度分布
-    "history_msgs": Counter(),      # 历史消息数分桶
-    "tool_calls": Counter(),        # 每轮工具调用次数分桶
+    "prompt_chars": Counter(),  # 按 2k 分桶的上下文长度分布
+    "history_msgs": Counter(),  # 历史消息数分桶
+    "tool_calls": Counter(),  # 每轮工具调用次数分桶
     "validator_status": Counter(),  # passed / rewritten / failed
-    "stop_reason": Counter(),       # 预算停止原因前缀
-    "failure_kind": Counter(),      # 工具失败四类
-    "variant": Counter(),           # 灰度分组
-    "status_by_variant": Counter(), # B:passed / A:would_stop …（灰度对比的硬门禁用）
-    "prompt_clip_block": Counter(), # 哪个块被裁（上下文压缩的真实来源）
+    "stop_reason": Counter(),  # 预算停止原因前缀
+    "failure_kind": Counter(),  # 工具失败四类
+    "variant": Counter(),  # 灰度分组
+    "status_by_variant": Counter(),  # B:passed / A:would_stop …（灰度对比的硬门禁用）
+    "prompt_clip_block": Counter(),  # 哪个块被裁（上下文压缩的真实来源）
 }
 
 

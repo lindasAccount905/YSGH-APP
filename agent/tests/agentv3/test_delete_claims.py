@@ -141,9 +141,7 @@ def test_recap_of_earlier_deletion_is_not_a_current_claim():
         AIMessage(content="删掉了。"),
         HumanMessage(content="我一共存了多少条收藏"),
     ]
-    passed, issues = _v().validate(
-        "收藏现在是 0 条。之前唯一的一条是《睡眠与情绪》，那条已经按你说的删掉了。", msgs
-    )
+    passed, issues = _v().validate("收藏现在是 0 条。之前唯一的一条是《睡眠与情绪》，那条已经按你说的删掉了。", msgs)
     assert passed, issues
 
 
@@ -181,8 +179,10 @@ def test_failure_claim_is_bound_to_the_right_tool():
             HumanMessage(content="记一下今天很累"),
             AIMessage(content="", tool_calls=[{"name": tool_name, "args": {}, "id": "c1"}]),
             ToolMessage(
-                content="[工具失败] kind=transient", tool_call_id="c1",
-                name=tool_name, status="error",
+                content="[工具失败] kind=transient",
+                tool_call_id="c1",
+                name=tool_name,
+                status="error",
                 additional_kwargs={"tool_failed": True, "failure_kind": "transient"},
             ),
         ]

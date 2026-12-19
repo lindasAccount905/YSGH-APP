@@ -15,6 +15,7 @@
 
 状态放在 ContextVar 里：一个请求一份预算，并发请求互不影响。
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -32,9 +33,9 @@ from dataclasses import dataclass, field
 # 取"观测上限 × 4"作为默认——这是**启发式余量**，不是业界口径（业界是按 SLO
 # 或压测反推）。它的作用只有一个：比观测到的正常值高一个量级，不误杀正常长任务。
 # 上线前应按真实流量分布复核，别把这些数字当"标准值"。
-DEFAULT_DEADLINE_S = 60.0        # ≈ 观测 max 14.5s × 4
-DEFAULT_MAX_TOOL_CALLS = 12      # = 观测 p95 3 × 4
-DEFAULT_MAX_REPEAT = 2           # 策略值：允许一次失败重试，第 3 次同样的调用没有意义
+DEFAULT_DEADLINE_S = 60.0  # ≈ 观测 max 14.5s × 4
+DEFAULT_MAX_TOOL_CALLS = 12  # = 观测 p95 3 × 4
+DEFAULT_MAX_REPEAT = 2  # 策略值：允许一次失败重试，第 3 次同样的调用没有意义
 #: 单轮 **生成 token** 上限（不是输入 token）。实测 20 轮：输出 max 769 → ×4 ≈ 3000。
 #:
 #: 为什么不用输入 token 做上限：我们是"一个用户一段会话永不新开"，上下文随使用
@@ -89,7 +90,7 @@ class RunBudget:
     #: H-10 灰度：False = 只观测不拦截（shadow），用于小流量试行新规则
     enforce: bool = True
     #: 同一个工具在本轮最多调几次（换参数硬找也算循环）
-    max_per_tool: int = 6          # = 观测同工具 max 2 × 3
+    max_per_tool: int = 6  # = 观测同工具 max 2 × 3
     #: 破坏性工具单轮上限（删除/导出这类有后果的，业界共识是单独限死）
     max_destructive: int = 3
     #: 结果哈希 → 出现次数。换参数却拿到同样结果 = 近似循环
@@ -143,30 +144,22 @@ class RunBudget:
         if self.stop_reason and self.enforce:
             return self.stop_reason
         if tool in self.blocked_tools:
-            return (
-                f"{tool} 刚才换参数拿到的结果一样，再调也是这个。"
-                f"用已有结果回答，或者告诉他没找到。"
-            )
+            return f"{tool} 刚才换参数拿到的结果一样，再调也是这个。用已有结果回答，或者告诉他没找到。"
         if self.elapsed() > self.deadline_s:
             self.stop_reason = (
-                f"这一轮已经超过 {int(self.deadline_s)} 秒了。别再调工具，"
-                f"用已有信息把话说完；没做完就直说没做完。"
+                f"这一轮已经超过 {int(self.deadline_s)} 秒了。别再调工具，用已有信息把话说完；没做完就直说没做完。"
             )
-            if self.enforce:      # 影子模式不拦（否则 A 组连长任务都跑不完）
+            if self.enforce:  # 影子模式不拦（否则 A 组连长任务都跑不完）
                 return self.stop_reason
         # H-02：预留额度 —— 进入收尾区后不再开新动作，保证"能把话说完整"
         if self.reserve_ratio > 0:
             if self.elapsed() > self.deadline_s * (1 - self.reserve_ratio):
-                self.stop_reason = (
-                    "时间过去大半了。别开新的事，先把已经查到的说清楚；"
-                    "没做完就说没做完。"
-                )
+                self.stop_reason = "时间过去大半了。别开新的事，先把已经查到的说清楚；没做完就说没做完。"
                 if self.enforce:
                     return self.stop_reason
             if self.tool_calls >= max(1, int(self.max_tool_calls * (1 - self.reserve_ratio))):
                 self.stop_reason = (
-                    f"工具已经调了 {self.tool_calls} 次，到收尾的时候了。"
-                    f"用已有信息回答；不够就告诉他这次只做到哪一步。"
+                    f"工具已经调了 {self.tool_calls} 次，到收尾的时候了。用已有信息回答；不够就告诉他这次只做到哪一步。"
                 )
                 if self.enforce:
                     return self.stop_reason
@@ -175,22 +168,17 @@ class RunBudget:
         # 调工具前这一刻是唯一能"停得住"的时点。
         if self.max_tokens > 0 and self.tokens_out >= self.max_tokens:
             self.stop_reason = (
-                f"这一轮已经生成了 {self.tokens_out} token（上限 {self.max_tokens}）。"
-                f"别再调工具，用已有信息把话说完。"
+                f"这一轮已经生成了 {self.tokens_out} token（上限 {self.max_tokens}）。别再调工具，用已有信息把话说完。"
             )
             if self.enforce:
                 return self.stop_reason
         if self.max_cost_usd > 0 and self.cost_usd >= self.max_cost_usd:
-            self.stop_reason = (
-                f"这一轮的花费已经到上限（${self.cost_usd:.4f}）。"
-                f"别再调工具，用已有信息把话说完。"
-            )
+            self.stop_reason = f"这一轮的花费已经到上限（${self.cost_usd:.4f}）。别再调工具，用已有信息把话说完。"
             if self.enforce:
                 return self.stop_reason
         if tool in self.DESTRUCTIVE and self.tool_dist.get(tool, 0) >= self.max_destructive:
             self.stop_reason = (
-                f"{tool} 这类有后果的操作一轮最多 {self.max_destructive} 次，已经用完了。"
-                f"先把结果告诉他。"
+                f"{tool} 这类有后果的操作一轮最多 {self.max_destructive} 次，已经用完了。先把结果告诉他。"
             )
             if self.enforce:
                 return self.stop_reason
@@ -203,8 +191,7 @@ class RunBudget:
                 return self.stop_reason
         if self.tool_calls >= self.max_tool_calls:
             self.stop_reason = (
-                f"这一轮工具已经调了 {self.tool_calls} 次。别再调，"
-                f"用已有信息回答；不够就告诉他这次只做到哪一步。"
+                f"这一轮工具已经调了 {self.tool_calls} 次。别再调，用已有信息回答；不够就告诉他这次只做到哪一步。"
             )
             if self.enforce:
                 return self.stop_reason
@@ -216,7 +203,7 @@ class RunBudget:
                 f"这个调用（{tool}）刚才已经重复过，结果不会变。"
                 f"换别的做法，或者用别的工具；都没有就把现在的结果告诉他。"
             )
-        with self._lock:                       # type: ignore[attr-defined]
+        with self._lock:  # type: ignore[attr-defined]
             self.last_signature = sig
             self.recent_signatures.append(sig)
             # 窗口计数：A→B→A 也计入同一个签名（只看连续会被交替调用绕过，
@@ -245,8 +232,13 @@ class RunBudget:
     #: 有后果的工具：单独限次（业界：发邮件/下单/删文件 每次任务 ≤3）
     #: `export` 是**读类**（只生成一份导出文件、可重复），不能和删除/写入混在一起：
     #: 它既在 READ_TOOLS 里可自动重试，又在这里被限次，两边口径互相打脸（调研发现）。
-    DESTRUCTIVE = ("delete_memory", "delete_knowledge_collection", "save_memory",
-                   "save_knowledge_collection", "record_person")
+    DESTRUCTIVE = (
+        "delete_memory",
+        "delete_knowledge_collection",
+        "save_memory",
+        "save_knowledge_collection",
+        "record_person",
+    )
 
     def record_result(self, tool: str, text: str) -> str:
         """执行之后记结果指纹；返回非空 = 结果重复到该停了（近似循环）。"""
@@ -262,10 +254,7 @@ class RunBudget:
                 return ""
             # 软拦截：只封这个工具，不设 stop_reason（否则别的工具被连坐）
             self.blocked_tools.add(tool)
-            return (
-                f"{tool} 换了参数但拿到的结果一样（已经 {n} 次），再调也是这个。"
-                f"用已有结果回答，或者告诉他没找到。"
-            )
+            return f"{tool} 换了参数但拿到的结果一样（已经 {n} 次），再调也是这个。用已有结果回答，或者告诉他没找到。"
         return ""
 
     def _reserve(self, tool: str) -> None:
@@ -275,7 +264,7 @@ class RunBudget:
         之后再各自 record —— 上限 2 的情况下实测能放行 6 个（审计 P2-8）。
         预占之后，"通过"与"计数"是同一个原子动作。
         """
-        with self._lock:                       # type: ignore[attr-defined]
+        with self._lock:  # type: ignore[attr-defined]
             self.tool_calls += 1
             # 每个工具的分布也必须**预占**：只在 record 里加，并行时
             # 6 个同工具调用会同时通过 max_per_tool 检查（审计 P2-8 的同类问题）。
@@ -292,24 +281,20 @@ class RunBudget:
         不是工具跑了几次。LangGraph 的 recursion_limit 数的是图节点步数（模型一步、
         工具一步），两者对不上——业界（OpenAI Agents SDK 的 max_turns）也是按模型轮次。
         """
-        with self._lock:                       # type: ignore[attr-defined]
+        with self._lock:  # type: ignore[attr-defined]
             self.model_calls += 1
             n = self.model_calls
         # 墙钟在这一层也要判：原来只在工具执行前判，模型连续两次慢调用就绕过去了
         if not self.stop_reason and self.elapsed() > self.deadline_s:
             self.stop_reason = (
-                f"这一轮已经超过 {int(self.deadline_s)} 秒了。别再调工具，"
-                f"用已有信息把话说完；没做完就直说没做完。"
+                f"这一轮已经超过 {int(self.deadline_s)} 秒了。别再调工具，用已有信息把话说完；没做完就直说没做完。"
             )
         if self.max_model_calls > 0 and n >= self.max_model_calls and not self.stop_reason:
-            self.stop_reason = (
-                f"这一轮模型已经调了 {n} 次，到收尾的时候了。"
-                f"别再调工具，用已有信息把话说完。"
-            )
+            self.stop_reason = f"这一轮模型已经调了 {n} 次，到收尾的时候了。别再调工具，用已有信息把话说完。"
         return bool(self.stop_reason)
 
     def record_failure(self, kind: str) -> None:
-        with self._lock:                       # type: ignore[attr-defined]
+        with self._lock:  # type: ignore[attr-defined]
             self.failures[kind] = self.failures.get(kind, 0) + 1
 
     def record_usage(
@@ -324,7 +309,7 @@ class RunBudget:
         `cost_usd=None` 表示"这一次没拿到成本"——不把它当 0 累加，
         否则有成本的调用会被无成本的调用稀释（0 是未知，不是免费）。
         """
-        with self._lock:                       # type: ignore[attr-defined]
+        with self._lock:  # type: ignore[attr-defined]
             self.tokens_in += max(int(prompt_tokens or 0), 0)
             self.tokens_out += max(int(completion_tokens or 0), 0)
             self.tokens_total += max(int(total_tokens or 0), 0)
@@ -457,15 +442,26 @@ _HINTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (FAIL_PERMISSION, ("401", "403", "权限", "未授权", "forbidden", "consent_required", "不属于当前用户")),
     (FAIL_NOT_FOUND, ("404", "409", "not found", "不存在", "未找到", "冲突", "已存在", "已被删除")),
     (FAIL_ARG, ("400", "422", "参数", "invalid", "missing", "required", "schema", "类型", "枚举")),
-    (FAIL_TRANSIENT, ("408", "429", "500", "502", "503", "504", "timeout", "timed out",
-                      "unavailable", "connection", "transient")),
+    (
+        FAIL_TRANSIENT,
+        ("408", "429", "500", "502", "503", "504", "timeout", "timed out", "unavailable", "connection", "transient"),
+    ),
 )
 
 #: HTTP 状态码优先于文本关键字：状态码是协议层事实，文本是我们自己写的。
 _STATUS_KIND = {
-    400: FAIL_ARG, 401: FAIL_PERMISSION, 403: FAIL_PERMISSION, 404: FAIL_NOT_FOUND,
-    408: FAIL_TRANSIENT, 409: FAIL_NOT_FOUND, 422: FAIL_ARG, 429: FAIL_TRANSIENT,
-    500: FAIL_TRANSIENT, 502: FAIL_TRANSIENT, 503: FAIL_TRANSIENT, 504: FAIL_TRANSIENT,
+    400: FAIL_ARG,
+    401: FAIL_PERMISSION,
+    403: FAIL_PERMISSION,
+    404: FAIL_NOT_FOUND,
+    408: FAIL_TRANSIENT,
+    409: FAIL_NOT_FOUND,
+    422: FAIL_ARG,
+    429: FAIL_TRANSIENT,
+    500: FAIL_TRANSIENT,
+    502: FAIL_TRANSIENT,
+    503: FAIL_TRANSIENT,
+    504: FAIL_TRANSIENT,
 }
 
 
@@ -531,4 +527,3 @@ def failure_reply(kind: str, tool: str, exc_type: str = "", raw: str = "") -> st
         lines.append(f"诊断：{detail}")
     lines.append(f"下一步：{REPLY.get(kind, REPLY[FAIL_UNKNOWN])}")
     return "\n".join(lines)
-

@@ -281,9 +281,7 @@ class EnvironmentInjection(BaseModel):
     local_date: str | None = Field(None, max_length=32, description="YYYY-MM-DD")
     timezone: str | None = Field(None, max_length=64, description="IANA 名，如 Asia/Shanghai")
     platform: str | None = Field(None, max_length=32)
-    capabilities: dict[str, bool] | None = Field(
-        None, description="browser/desktop/scheduled/remote → 有/无"
-    )
+    capabilities: dict[str, bool] | None = Field(None, description="browser/desktop/scheduled/remote → 有/无")
 
 
 class MemoryRecentInjection(BaseModel):
@@ -340,9 +338,7 @@ class ChatRequest(BaseModel):
     cadence_tier: str | None = Field(None, description="递减档位 normal/light/companion")
     # 2026-12-01：业务表里的历史（backend 传，旧调用方不发即为空）。
     # 只在**图状态为空**时用它做种子——checkpoint 丢了也不至于失忆。
-    history: list[dict] | None = Field(
-        None, description="本轮之前的历史消息 [{role, content}]，仅用于图状态为空时播种"
-    )
+    history: list[dict] | None = Field(None, description="本轮之前的历史消息 [{role, content}]，仅用于图状态为空时播种")
 
 
 def _chat_context(method: str, req: ChatRequest, user_id: str, thread_id: str):
@@ -379,9 +375,9 @@ def _chat_context(method: str, req: ChatRequest, user_id: str, thread_id: str):
         }
 
     audit = persona.audit_meta if persona is not None else None
-    role_id = (audit.role_id if audit and audit.role_id else (persona.role_id if persona else None))
-    version = (audit.version if audit and audit.version is not None else (persona.version if persona else None))
-    brief_id = (audit.brief_id if audit and audit.brief_id else (brief.brief_id if brief else None))
+    role_id = audit.role_id if audit and audit.role_id else (persona.role_id if persona else None)
+    version = audit.version if audit and audit.version is not None else (persona.version if persona else None)
+    brief_id = audit.brief_id if audit and audit.brief_id else (brief.brief_id if brief else None)
     message_id = brief.message_id if brief else None
     # role_id/version 落侧信道 + 审计日志（设计 v2 §5.4）；键名均通过 observability
     # 的敏感字段守卫（不含 token/password/content 等禁止片段）。
@@ -671,10 +667,7 @@ def health() -> HealthResponse:
     from agents.agent import agent_runtime_summary
 
     summary = agent_runtime_summary()
-    fps = {
-        key: str(summary.get(key) or "")
-        for key in ("sp_fp", "cards_fp", "skills_fp", "tools_fp", "manifest_fp")
-    }
+    fps = {key: str(summary.get(key) or "") for key in ("sp_fp", "cards_fp", "skills_fp", "tools_fp", "manifest_fp")}
     return HealthResponse(
         status="ok",
         model=model_info["model"],
@@ -836,8 +829,8 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
         try:
             from agents import metrics as _metrics
 
-            _budget = (diag.get("budget") or {})
-            _usage = (diag.get("usage") or {})
+            _budget = diag.get("budget") or {}
+            _usage = diag.get("usage") or {}
             _metrics.observe_turn(
                 prompt_chars=int(_ctx_assembly_chars()),
                 history_msgs=int(_ctx_history_msgs(result)),

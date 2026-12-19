@@ -1,10 +1,10 @@
 """H-07 对齐业界：退避+抖动、只重试瞬时错、熔断、近似循环、破坏性限次。"""
+
 from __future__ import annotations
 
 import pytest
 
-from agents import resilience as rs
-from agents import run_budget as rb
+from agents import resilience as rs, run_budget as rb
 
 
 @pytest.fixture(autouse=True)
@@ -18,9 +18,9 @@ def _clean():
 def test_backoff_is_exponential_bounded_and_jittered():
     d1 = [rs.backoff_delay(1) for _ in range(20)]
     d3 = [rs.backoff_delay(3) for _ in range(20)]
-    assert all(0 <= x <= 0.2 for x in d1)          # full jitter：0..base
-    assert all(0 <= x <= 1.0 for x in d3)          # 封顶 1.0
-    assert len(set(round(x, 4) for x in d1)) > 1   # 有抖动，不是定值
+    assert all(0 <= x <= 0.2 for x in d1)  # full jitter：0..base
+    assert all(0 <= x <= 1.0 for x in d3)  # 封顶 1.0
+    assert len(set(round(x, 4) for x in d1)) > 1  # 有抖动，不是定值
 
 
 def test_retry_after_is_honored_not_truncated():
@@ -63,6 +63,7 @@ def _flaky(errors):
 
     def handler(_req):
         from types import SimpleNamespace
+
         if state["i"] < len(errors):
             text = errors[state["i"]]
             state["i"] += 1
@@ -112,8 +113,7 @@ def test_same_result_with_different_args_stops():
 
 # ── 破坏性工具单独限次 ─────────────────────────────────────────
 def test_destructive_tool_has_its_own_cap():
-    b = rb.RunBudget(deadline_s=99, max_tool_calls=99, reserve_ratio=0,
-                     max_per_tool=9, max_destructive=2, enforce=True)
+    b = rb.RunBudget(deadline_s=99, max_tool_calls=99, reserve_ratio=0, max_per_tool=9, max_destructive=2, enforce=True)
     for i in range(2):
         assert b.check("delete_memory", {"id": i}) == ""
         b.record("delete_memory")
@@ -132,6 +132,7 @@ def test_timeout_wrapper_preserves_request_context():
 
     token = request_context.set(SimpleNamespace(user_id="u-1"))
     try:
+
         def handler(_req):
             return ("ok", request_context.get().user_id)
 

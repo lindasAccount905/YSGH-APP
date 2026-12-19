@@ -4,6 +4,7 @@
 原单块 `sp` 逐字一致（块之间 `\n\n`，块尾换行归一）。任何块超出自己的
 `budget_chars` 直接 fail-closed——预算不是建议，是门禁。
 """
+
 from __future__ import annotations
 
 import json

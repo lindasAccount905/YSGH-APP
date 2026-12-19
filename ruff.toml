@@ -45,6 +45,7 @@ known-first-party = ["scripts"]
 "backend/tests/test_batch_import.py" = ["E501"]
 "backend/tests/test_chat.py" = ["E501"]
 "agent/tests/**" = ["S101"]    # 同上（Agent 交付包的测试目录，AG3 起纳入本仓测试链）
+"tests/**" = ["S101"]          # 根目录 tests/（agent_contract）：测试里用 assert 是本职
 "backend/conftest.py" = ["E402"]  # 测试入口先设环境再 import app
 "backend/app/api/agent_profile.py" = ["E402"]  # DTO 拆分后 import 位于模块说明块之后
 "backend/app/infra/sensitive_words.py" = ["PLW0603"]  # 热词缓存模块级单例

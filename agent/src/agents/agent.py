@@ -19,13 +19,13 @@ from langgraph.graph.message import add_messages
 
 from agents import metrics, run_budget
 from agents.prompt_layers import PromptAssembler, PromptPersonaView
-from agents.sp_loader import SpBudgetError, load_sp, sp_mtime
 
 # P-06（2026-12-02）：prompt 各来源的指纹（sp / 角色卡 / 技能 / 工具描述）。
 # 本模块**不能**被 prompt_manifest 顶层 import（那会成环）：它对 `_prompt_state` /
 # `_TOOL_LIST` 一律走函数内延迟导入，这里顶层导入是安全的。
 from agents.prompt_manifest import safe_fingerprints
 from agents.skills import read_skill, reset_read_skills
+from agents.sp_loader import SpBudgetError, load_sp, sp_mtime
 
 # 唯一模型出口（设计 v2 §3.5）：`build_model()` 按 AGENT_LLM_BACKEND 决定走
 # Lingqu 网关还是 direct 备用通道。此处不再直接构造任何直连客户端。
@@ -80,7 +80,7 @@ logger = logging.getLogger("yishu.agent.core")
 # 单例 agent 缓存（2026-10-04 性能优化）：原先每次请求都重建模型客户端与
 # checkpointer 连接，连接池无法复用。缓存键 = system prompt 文件的 mtime，
 # 改prompt 会自动失效重建。
-_AGENT_CACHE: dict[str, dict] = {}   # 灰度组 → {key, agent}；A/B 各自一份 prompt
+_AGENT_CACHE: dict[str, dict] = {}  # 灰度组 → {key, agent}；A/B 各自一份 prompt
 # 无工具 agent（仅供输出校验的重试轮使用，见 build_agent_no_tools）。
 # 与 _AGENT_CACHE 一样带 sp 文件 mtime 守卫——否则改 sp 后重试轮仍用旧 prompt。
 _AGENT_NO_TOOLS: dict | None = None
@@ -129,8 +129,7 @@ def _windowed_messages(old, new):
         0,
         SystemMessage(
             content=(
-                "【系统】更早的对话已不在本轮上下文里（应用侧仍保留原文）。"
-                "不要假装记得没出现过的细节；需要就查。"
+                "【系统】更早的对话已不在本轮上下文里（应用侧仍保留原文）。不要假装记得没出现过的细节；需要就查。"
             ),
             id="context-truncation-marker",
         ),
@@ -258,24 +257,21 @@ def handle_tool_errors(request, handler):
         if blocked:
             from yishu.observability import log_event
 
-            log_event("tool_blocked_by_budget", level=logging.WARNING,
-                      tool=tool_name, reason=blocked[:60])
+            log_event("tool_blocked_by_budget", level=logging.WARNING, tool=tool_name, reason=blocked[:60])
             return ToolMessage(content=blocked, tool_call_id=request.tool_call["id"])
 
     started = time.perf_counter()
     try:
         # H-07 对齐业界：读类工具遇瞬时错误**自动退避重试**；写类绝不重试；
         # 连续失败打开熔断。原来是直接抛给模型，等于让最不会等的那一方来决定要不要等。
-        from agents.resilience import READ_TOOLS, CircuitOpen
-        from agents.resilience import call as retry_call
+        from agents.resilience import READ_TOOLS, CircuitOpen, call as retry_call
 
         # 工具级 deadline：run 剩余时间就是它的上界；不够 2 秒就别开新动作，
         # 直接进入收尾（否则用户会等到一句迟到的失败）。
         remaining = b.remaining_s() if b is not None else None
         if b is not None and b.enforce and remaining is not None and remaining < MIN_TOOL_BUDGET_S:
             b.stop_reason = (
-                f"时间只剩不到 {int(MIN_TOOL_BUDGET_S)} 秒了，别再调工具；"
-                f"用已有信息把话说完，没做完就直说。"
+                f"时间只剩不到 {int(MIN_TOOL_BUDGET_S)} 秒了，别再调工具；用已有信息把话说完，没做完就直说。"
             )
             return ToolMessage(
                 content=b.stop_reason,
@@ -289,7 +285,9 @@ def handle_tool_errors(request, handler):
             tool_timeout = max(1.0, min(TOOL_TIMEOUT_S, remaining - 1.0))
         try:
             result, _attempts, _err = retry_call(
-                tool_name, handler, request,
+                tool_name,
+                handler,
+                request,
                 retryable=tool_name in READ_TOOLS,
                 timeout_s=tool_timeout,
             )
@@ -298,8 +296,7 @@ def handle_tool_errors(request, handler):
 
             _le("tool_circuit_blocked", level=logging.WARNING, tool=tool_name)
             return ToolMessage(
-                content=f"{tool_name} 刚才连续失败，已暂停调用。先把能说的说完；"
-                        f"要再试就等一会儿，别一直撞它。",
+                content=f"{tool_name} 刚才连续失败，已暂停调用。先把能说的说完；要再试就等一会儿，别一直撞它。",
                 tool_call_id=request.tool_call["id"],
                 status="error",
                 additional_kwargs={"tool_failed": True, "failure_kind": run_budget.FAIL_TRANSIENT},

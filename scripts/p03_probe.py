@@ -10,7 +10,6 @@ import argparse
 import json
 import os
 import re
-import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -67,7 +66,8 @@ def main() -> int:
         print(f"{i:02d} {'✅' if passed else '❌'} {kind} {detail}")
     out = ROOT / "research" / "p03_probe" / f"2026-12-02-{args.tag}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps({"tag": args.tag, "results": rows}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    payload = json.dumps({"tag": args.tag, "results": rows}, ensure_ascii=False, indent=2) + "\n"
+    out.write_text(payload, encoding="utf-8")
     print("落盘", out)
     return 0
 

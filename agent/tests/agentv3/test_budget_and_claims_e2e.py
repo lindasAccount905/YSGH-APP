@@ -6,6 +6,7 @@
 
 做法：真的 create_agent + 真的中间件 + 真的 OutputValidator，只把模型换成脚本替身。
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -15,8 +16,8 @@ from langchain.agents import create_agent
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from pydantic import Field
 from langchain_core.tools import tool
+from pydantic import Field
 
 import utils.output_validator as ov
 from agents import run_budget as rb
@@ -46,9 +47,7 @@ class _Scripted(BaseChatModel):
         n = len(self.calls)
         # 真模型会遵守 tool_choice="none"；替身也要遵守，否则测的是替身的脾气
         if self.tool_choice == "none" or kwargs.get("tool_choice") == "none":
-            return ChatResult(
-                generations=[ChatGeneration(message=AIMessage(content="这一轮就到这儿，我说完这句。"))]
-            )
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content="这一轮就到这儿，我说完这句。"))])
         if n == 1:
             msg = AIMessage(
                 content="",
@@ -94,20 +93,14 @@ def test_budget_exhausted_still_produces_a_reply():
     texts = [m.content for m in out["messages"] if isinstance(m, AIMessage) and m.content]
     assert texts, "预算耗尽后必须仍有正文，不能只剩一条被拦的工具回执"
     assert budget.wrapup is True
-    assert not any(getattr(m, "type", "") == "tool" for m in out["messages"]), (
-        "模型轮次已到上限，工具不该被执行"
-    )
+    assert not any(getattr(m, "type", "") == "tool" for m in out["messages"]), "模型轮次已到上限，工具不该被执行"
 
 
 def test_production_path_rewrites_a_false_completion_claim(monkeypatch):
     """H-06：工具失败 + 回复说"删掉了" ⇒ 生产链路改写，不把假话发给用户。"""
-    monkeypatch.setattr(
-        ov, "_rewrite_reply_only", lambda *a, **k: "这次没删成，稍后再试一次。"
-    )
+    monkeypatch.setattr(ov, "_rewrite_reply_only", lambda *a, **k: "这次没删成，稍后再试一次。")
     agent = _agent(_Scripted())
-    result = ov.run_agent_with_validation(
-        agent, "把那条删掉", {"configurable": {"thread_id": "claim"}}, max_rounds=2
-    )
+    result = ov.run_agent_with_validation(agent, "把那条删掉", {"configurable": {"thread_id": "claim"}}, max_rounds=2)
     reply = ""
     for m in reversed(result.get("messages") or []):
         if isinstance(m, AIMessage) and str(m.content or "").strip():

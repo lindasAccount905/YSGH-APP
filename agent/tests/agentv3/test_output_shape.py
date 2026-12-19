@@ -1,4 +1,5 @@
 """P-05 回复形态：超长必须由 validator 判出来，并归到可改写类。"""
+
 from __future__ import annotations
 
 from utils.output_validator import OutputValidator, _classify_issues
