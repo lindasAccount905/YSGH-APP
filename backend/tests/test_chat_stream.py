@@ -442,3 +442,49 @@ def test_conversation_idor_404_and_agent_not_called(client, auth_headers, monkey
     assert resp.status_code == 404, resp.text
     assert resp.json().get("code") == "CHAT_003"
     assert calls == []
+
+
+def test_empathy_delivery_only_allows_soft_feedback():
+    from app.api.chat import _block_empathy
+
+    assert not _block_empathy("needs_rewrite", ["name:no_addressee", "acknowledge:no_ack"])
+    assert _block_empathy("reject", ["name:no_addressee"])
+    assert _block_empathy("needs_rewrite", ["name:no_addressee", "diagnosis:example"])
+    assert _block_empathy("needs_rewrite", ["taboo:example"])
+    assert _block_empathy("needs_rewrite", ["unknown"])
+    assert _block_empathy("reject", [])
+
+
+def test_stream_soft_feedback_keeps_reply_and_releases_read_transactions(
+    client, auth_headers, cleanup_user, monkeypatch
+):
+    from app.db.session import SessionLocal
+    from sqlalchemy import text
+
+    uid, headers = auth_headers("chat-release-snapshot")
+    answer = "嗯，安静了。"
+
+    def upstream(**kwargs):
+        with SessionLocal() as session:
+            # A cold Agent performs CREATE INDEX CONCURRENTLY. Its wait for this
+            # request's open snapshot would otherwise deadlock the first reply.
+            rows = session.execute(text(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() "
+                "AND state='idle in transaction' AND query LIKE 'SELECT chat_messages.%'"
+            )).scalar_one()
+            assert rows == 0
+        yield "done", {"reply": answer, "latency_ms": 8}
+
+    monkeypatch.setattr("app.api.chat.stream_agent_chat", upstream)
+    try:
+        response = client.post(
+            "/api/v1/chat/messages/stream", json={"content": "我爸最近不爱说话了。"}, headers=headers,
+        )
+        done = [v for k, v in _parse_sse(response.text) if k == "done"]
+        assert done[0]["reply"]["text"] == answer
+        history = client.get(f"/api/v1/chat/conversations/{done[0]['conversation_id']}/messages", headers=headers)
+        assert history.json()["data"]["messages"][-1]["text"] == answer
+    finally:
+        with SessionLocal() as db:
+            cleanup_user(db, uid)
+            db.commit()

@@ -23,12 +23,12 @@
     "agent/src/tools/event_tools.py": "dcdba7b4eb0b64fb7ba01de687f9d4c6144c199dac7ec9303f14867fe75c47c0",
     "agent/src/tools/favorite_tools.py": "2e6bd222424855ff88a42bea1e5a2c51090edcca2055c2f7a7125a9e224a3a49",
     "agent/src/tools/file_tools.py": "3d8c1b6192d7f31228a212a07cfe5cbebca1bac9d994c72eaebd721d520ae249",
-    "agent/src/tools/memory_tools.py": "b521ef33aa0fb3f4e32dcaffa5d173ff533f0466e18006d77a8e7bd0c915fd4c",
+    "agent/src/tools/memory_tools.py": "b3762397593e911c91e8af09ddb6a537677a72cfcf3087d16875aed071129f94",
     "agent/src/tools/person_tools.py": "289baaff157ed91eea7ea3107976a18f345a712bb45c26a865b8fa5bc4338d45",
     "agent/src/tools/receipt.py": "f96bfacfd0fc6cc584e10915bd131fce82981ddca6e9e9eb8525c84d65f937ac",
     "agent/src/tools/tag_rules.py": "707560146af83e7d075ec4d75f8a586a1a48ad758b2bf9cd86bdb07b2ed521ef",
     "agent/src/tools/url_fetch_tools.py": "def51ac354e8d81269194b544a88680300053f6a79c239ccde625b06fe787f65",
-    "backend/app/domain/persona/service.py": "2613e620c4d0484ad12fb18e1c651c00573fc4bdef6c302915719106bc9d8cbd"
+    "backend/app/domain/persona/service.py": "ed5ba2fc281845fcaef4c8b146093b7b88060d11c69e40477021a09a34af7d84"
   },
   "note": "prompt 门禁基线（任务书 02 · P-07）。改动 sp / 角色卡 / 技能 / 工具描述后必须跑 `python3 scripts/prompt_gate.py --update`，并在 PR 里说明改了哪条约束、为什么改、强度有没有降档（strength_change: none/upgrade/downgrade）。",
   "sp": {
@@ -51,6 +51,6 @@
       "agent/src/tools/*.py"
     ]
   },
-  "updated_at": "2026-12-14T10:12:40+08:00",
+  "updated_at": "2026-12-19T16:30:49+08:00",
   "version": 1
 }

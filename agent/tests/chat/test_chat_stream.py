@@ -143,7 +143,7 @@ def test_validation_failure_replaces_preview(monkeypatch):
     assert kinds.count("replace") == 1
     assert kinds.index("replace") < kinds.index("final")
     assert [p for k, p in events if k == "replace"] == [good]
-    assert [p for k, p in events if k == "delta"] == [bad]
+    assert not [p for k, p in events if k == "delta"], "不提前展示未经确认的保存声明"
 
     final = events[-1][1]
     assert final["_diag"]["status"] == "passed"
@@ -338,3 +338,44 @@ def test_sse_endpoint_frames(monkeypatch):
     assert done["reply"] == "你好"
     # 预览拼接 == 终稿正文的前缀（此处桩里两者相同）
     assert "".join(p["text"] for e, p in events if e == "delta") == "你好"
+
+
+def test_receipt_stays_with_rewrite_and_preview_never_claims_success(monkeypatch):
+    bad = "我记下了。hello"
+    good = "湖边那阵风，听起来很舒服。"
+    messages = [HumanMessage(content="帮我记下湖边的风")]
+    messages += _save_pair("write1", "湖边的风", '{"success":true,"status":"ok","entry_id":"m1"}')
+    messages.append(AIMessage(content=bad))
+    agent = _FakeAgent(deltas=["我", "记", "下了。", "hello"], messages=messages)
+    monkeypatch.setattr("utils.output_validator._rewrite_reply_only", lambda *args: good)
+    events = _events(agent, "帮我记下湖边的风", max_rounds=2)
+    assert "记下了" not in "".join(v for k, v in events if k == "delta")
+    assert [v for k, v in events if k == "replace"] == [good]
+    assert events[-1][1]["messages"][-1].content == good
+    assert events[-1][1]["_meta"]["cards"][0]["title"] == "湖边的风"
+    assert not agent.invoke_calls
+
+
+def test_failed_receipt_never_uses_previous_turn_or_model_claim():
+    msgs = [HumanMessage(content="之前的事")]
+    msgs += _save_pair("old", "旧事", '{"success":true,"status":"ok"}')
+    msgs += [HumanMessage(content="我妈说想回老家住一阵。")]
+    msgs += _save_pair("new", "老家", '{"success":false,"status":"unavailable"}')
+    msgs.append(AIMessage(content="这话我记了，这次没记上。"))
+    result = _events(_FakeAgent(messages=msgs), "我妈说想回老家住一阵。", max_rounds=1)[-1][1]
+    assert result["_meta"]["cards"] == []
+    assert result["messages"][-1].content == "这次没收到保存确认，请稍后查看记忆列表。"
+
+
+def test_question_only_rewrite_does_not_repeat_save(monkeypatch):
+    msgs = [HumanMessage(content="今天路过我妈以前上班的厂。"), AIMessage(content="厂还在吗，还是已经变了样。")]
+    monkeypatch.setattr("utils.output_validator._rewrite_reply_only", lambda *args: "又路过你妈上班的老厂了。")
+    result = _events(_FakeAgent(messages=msgs), msgs[0].content)[-1][1]
+    assert result["messages"][-1].content == "又路过你妈上班的老厂了。"
+
+
+def test_question_only_rewrite_unavailable(monkeypatch):
+    msgs = [HumanMessage(content="今天路过老厂。"), AIMessage(content="后来呢？")]
+    monkeypatch.setattr("utils.output_validator._rewrite_reply_only", lambda *args: None)
+    result = _events(_FakeAgent(messages=msgs), msgs[0].content)[-1][1]
+    assert result["messages"][-1].content == "我在听。"

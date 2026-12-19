@@ -22,6 +22,8 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, AnyMessage
 
+from utils.reply_delivery import PREVIEW_HOLD, delivered_text, receipt
+
 logger = logging.getLogger(__name__)
 
 # 重试所需的最小剩余预算（秒）：低于它就不值得再跑一轮——
@@ -594,6 +596,8 @@ class OutputValidator:
         :return: (passed, issues) 通过返回 (True, "")，不通过返回 (False, 具体问题描述)
         """
         issues: list[str] = []
+        if len(re.findall(r"[？?]+", ai_reply)) > 1:
+            issues.append("有多个问句：保留必要的安全提示和一个最重要的问题，其他追问省略。")
 
         # 1. 格式合规性检查
         fmt_issue = self._check_format_compliance(ai_reply)
@@ -954,7 +958,9 @@ def run_agent_with_validation(
             "budget": (_budget_summary()),
         }
         # 结构化附加（cards/chips/evidence）：与流式版**同一实现**（build_reply_meta），两端形态必须一致
-        result["_meta"] = build_reply_meta(result.get("messages") or [])
+        messages = result.get("messages") or []
+        result["_meta"] = build_reply_meta(messages)
+        _apply_receipts(query, messages)
         # T28：final 事件新增 evidence 字段（`cite_as` + `evidence_id` + 原文片段）。
         result["evidence"] = list(result["_meta"].get("evidence") or [])
         return result
@@ -1437,6 +1443,34 @@ def build_evidence_refs(messages: list) -> list[dict]:
     return refs
 
 
+def _save_results(messages: list):
+    for msg in _messages_since_last_human(messages):
+        if getattr(msg, "type", "") != "tool" or getattr(msg, "name", "") != "save_memory":
+            continue
+        data = _tool_json(msg.content)
+        if getattr(msg, "status", "") == "error" or (getattr(msg, "additional_kwargs", None) or {}).get("tool_failed"):
+            data = {}
+        yield msg, data, receipt(data)
+
+
+def _apply_receipts(query: str, messages: list) -> str:
+    """Only change the delivered message. Keep the original round's tool evidence."""
+    outcomes = [state for _, _, state in _save_results(messages)]
+    for msg in reversed(_messages_since_last_human(messages)):
+        if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
+            text = delivered_text(query, msg.content, outcomes)
+            if not text:
+                # A question-only turn cannot be fixed by dropping punctuation.
+                rewrite = _rewrite_reply_only(
+                    query, msg.content, "只回应原话里的一个具体细节。改成一句自然的陈述，不提问，也不猜测。"
+                )
+                if rewrite:
+                    text = delivered_text(query, rewrite, outcomes)
+            msg.content = text or "我在听。"
+            return msg.content
+    return ""
+
+
 def build_reply_meta(messages: list) -> dict:
     """从**本轮消息**里抽结构化附加（`cards` / `chips`）——不猜提示词协议、不解析自然语言。
 
@@ -1447,8 +1481,7 @@ def build_reply_meta(messages: list) -> dict:
         `duplicate`/失败，正是本项目最忌讳的假状态（宁可不出卡，也不出一张假卡）。
     故：`success != True` 或 `duplicate == True` 的调用**一律不产卡**。
 
-    ⚠️ 已知边界：校验重试轮用的是**无工具** agent，若第 1 轮已保存、第 2 轮只重写文本，
-    则切片里看不到那次 `save_memory` ⇒ 该轮不出卡（宁缺勿假；卡片的正文仍在 content 里）。
+    涉及写入的轮次只改写正文，保留原始工具消息。
     """
     round_messages = _messages_since_last_human(messages)
     args_by_call: dict[str, dict] = {}
@@ -1461,13 +1494,8 @@ def build_reply_meta(messages: list) -> dict:
 
     cards: list[dict] = []
     seen: set[str] = set()
-    for msg in round_messages or []:
-        if getattr(msg, "type", "") != "tool":
-            continue
-        if getattr(msg, "name", "") != "save_memory":
-            continue
-        data = _tool_json(getattr(msg, "content", ""))
-        if not data or not data.get("success") or data.get("duplicate"):
+    for msg, data, state in _save_results(messages):
+        if state != "saved":
             continue
         args = args_by_call.get(str(getattr(msg, "tool_call_id", "") or "")) or {}
         content = str(args.get("content") or data.get("content") or "")
@@ -1571,6 +1599,7 @@ def stream_agent_with_validation(
 
     def _finish(messages: list, status: str) -> dict:
         meta = build_reply_meta(messages)
+        _apply_receipts(query, messages)
         return {
             "messages": messages,
             # T28：final 的新字段，同时挂在顶层与 _meta（上游 SSE 透传 _meta）。
@@ -1594,6 +1623,7 @@ def stream_agent_with_validation(
 
     log_event("stream_round_start", round=1, max_rounds=max_rounds)
     streamed_len = 0
+    hold_preview = False
     try:
         # `stream_mode` 传列表 ⇒ 逐条产出 `(mode, payload)`：
         #   messages → (message_chunk, metadata)：token 增量
@@ -1606,10 +1636,15 @@ def stream_agent_with_validation(
         ):
             if mode == "messages":
                 chunk, _meta = payload
+                if getattr(chunk, "type", "") in ("tool", "ToolMessageChunk"):
+                    continue
                 text = _chunk_text(chunk)
                 if text:
                     streamed_len += len(text)
-                    yield ("delta", text)
+                    # A split receipt must never appear as a speculative success.
+                    hold_preview = hold_preview or bool(PREVIEW_HOLD.search(text))
+                    if not hold_preview:
+                        yield ("delta", text)
                 continue
             for event in _tool_events_from_update(payload):
                 yield ("tool", event)
@@ -1626,8 +1661,9 @@ def stream_agent_with_validation(
             reply_text, messages = salvaged
             log_event("stream_partial_reply_salvaged", round=1, reply_len=len(reply_text))
             _accumulate_round(messages)
-            yield ("replace", reply_text)
-            yield ("final", _finish(messages, "recursion_salvaged"))
+            final = _finish(messages, "recursion_salvaged")
+            yield ("replace", _last_ai_text(messages))
+            yield ("final", final)
             return
         raise
 
@@ -1679,16 +1715,29 @@ def stream_agent_with_validation(
         yield ("final", _finish(messages, status))
         return
 
+    if any(_save_results(messages)) or "多个问句" in issues:
+        # A second graph invocation can replay a write or discard its receipt.
+        # Rewrite prose in isolation, exactly as for the non-streaming route.
+        rewritten = _rewrite_reply_only(str(query), ai_reply, issues)
+        accepted = bool(rewritten and validator.validate(rewritten, messages)[0])
+        if accepted:
+            messages[-1].content = rewritten
+        final = _finish(messages, "empathy_rewritten" if accepted else "rounds_exhausted")
+        yield ("replace", _last_ai_text(messages))
+        yield ("final", final)
+        return
+
     # ── 重试轮：无工具 agent + **非流式** ──
     # 同同步版理由：带工具重试 = 再跑一遍完整工具链（写库副作用 + 数十秒）。
     # 非流式：重试轮的文本要**整段替换**预览，本来也没有"逐字"的意义。
-    retry_agent = agent
     try:
         from agents.agent import build_agent_no_tools
 
         retry_agent = build_agent_no_tools()
-    except Exception as exc:  # noqa: BLE001 —— 拿不到就退回带工具 agent
+    except Exception as exc:  # noqa: BLE001 —— 禁止回退到可能再次写库的工具图
         log_event("no_tools_agent_unavailable", level=logging.WARNING, exc_type=type(exc).__name__)
+        yield ("final", _finish(messages, "no_tools_unavailable"))
+        return
 
     rounds_used = 2
     input_content = (
@@ -1699,8 +1748,6 @@ def stream_agent_with_validation(
     messages2 = list(result2.get("messages") or [])
     _accumulate_round(messages2)
     text2 = _last_ai_text(messages2)
-    if text2:
-        yield ("replace", text2)
     passed2, issues2 = validator.validate(text2, messages2)
     log_event(
         "stream_retry_round_done",
@@ -1709,4 +1756,7 @@ def stream_agent_with_validation(
         passed=passed2,
         issues=issues2[:120],
     )
-    yield ("final", _finish(messages2, "passed" if passed2 else "rounds_exhausted"))
+    final = _finish(messages2, "passed" if passed2 else "rounds_exhausted")
+    if text2:
+        yield ("replace", _last_ai_text(messages2))
+    yield ("final", final)

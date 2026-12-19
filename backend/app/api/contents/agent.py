@@ -54,7 +54,9 @@ def create_content_for_agent(
     """
     from app.api.contents import create_content  # 局部 import：避免与 __init__ 循环
 
-    return create_content(req, db=db, user=user)
+    # 账本是镜像的来源，不能把同一条记忆以 content 证据再写回账本。
+    # 直接调用路由函数时 FastAPI 不会解析 Depends 默认参数。
+    return create_content(req, db=db, memory=None, user=user)
 
 
 @router.delete(

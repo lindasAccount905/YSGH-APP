@@ -106,3 +106,13 @@ def test_every_brief_is_full_prose_and_has_all_sections():
         assert "brief_id=" not in prompt
         assert "anger" not in prompt
         assert "grief" not in prompt
+
+
+def test_sharing_does_not_prompt_for_clarification():
+    for utterance in ("我爸最近不爱说话了。", "今天路过我妈以前上班的厂。", "我把我爸的旧衣服整理了一包。"):
+        brief = build_response_brief(utterance)
+        assert brief.brief_id == "sharing"
+        assert "陈述句" in brief.how_much_she_says
+    assert build_response_brief("帮我整理昨天的照片").brief_id == "task"
+    assert build_response_brief("我妈昨天去了医院").brief_id == "health"
+    assert build_response_brief("今天发生了什么？").brief_id != "sharing"

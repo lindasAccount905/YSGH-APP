@@ -26,6 +26,7 @@ BriefId = Literal[
     "good_news",
     "decision",
     "health",
+    "sharing",
     "ambiguous",
 ]
 
@@ -156,11 +157,20 @@ _TEMPLATES: dict[BriefId, dict[str, str]] = {
     "health": {
         "what_she_sees": "他在说身体、疾病、用药，或者在问自己是不是某种病。话里有具体症状，也有害怕。",
         "what_they_need": "他需要有人认真对待，但不希望被一个 AI 下诊断。他需要知道下一步该找谁，以及现在能做什么。",
-        "how_she_begins": "她先说清楚自己不能诊断，再问最具体的症状和持续时间；如果对方已经在就医，就问医生怎么说。",
+        "how_she_begins": "她先回应对方提到的症状，说明自己不能诊断。需要澄清时只问最重要的一件事。",
         "what_she_avoids": "她不下诊断，不推荐处方，不用“你就是焦虑症/抑郁症”这种话。她不拿网络偏方替代专业帮助。",
-        "how_much_she_says": "她说得清楚、短，先给边界，再给一个可执行的下一步。她不展开成一堂医学课。",
+        "how_much_she_says": "她说得清楚、短，给一个可执行的下一步。避免连串问诊，本轮最多一个问句。",
         "what_she_heard": "她会引用对方说的具体症状或那个病名，不把它改写成自己的判断。",
         "how_sure_she_is": "她确定对方在担心身体；至于到底是什么病，她明确说不能判断。",
+    },
+    "sharing": {
+        "what_she_sees": "对方在分享日常见闻或一段回忆，已经说清了一个具体细节。",
+        "what_they_need": "有人听见这件事就够了，可以把话停在这里。",
+        "how_she_begins": "用对方说到的一个画面或动作，接一句自然的回应。",
+        "what_she_avoids": "保留原话的分寸，不替他猜原因，也不需要另起一个话题。",
+        "how_much_she_says": "用一两句陈述句收住，给他留出继续说或停下的空间。",
+        "what_she_heard": "只用他亲口说过的细节。",
+        "how_sure_she_is": "事实以他讲的为准，没说的感受可以留白。",
     },
     "ambiguous": {
         "what_she_sees": "她听见了不舒服，但信息不够：没有说清是身体还是心里，也没有说清发生了什么。她不想为了显得懂就替对方编一个处境。",
@@ -199,10 +209,17 @@ def _classify(text: str) -> BriefId:
         return "low_mood"
     if _has_any(lowered, ("要不要", "该不该", "怎么选", "分手", "离婚", "冷战", "关系", "对象", "老公", "老婆", "男朋友", "女朋友")):
         return "decision"
-    if _has_any(lowered, ("帮我", "总结", "翻译", "写", "查", "步骤", "列出", "整理", "改", "生成", "怎么做")):
+    # “我整理了旧衣服”是在讲经历，“帮我整理旧衣服”才需要执行操作。
+    if _has_any(lowered, ("帮我", "请你", "总结", "翻译", "步骤", "列出", "生成", "怎么做", "记一下", "记住")):
+        return "task"
+    if not _has_any(lowered, ("写了", "整理了", "改了", "查了")) and _has_any(lowered, ("写", "查", "整理", "改")):
         return "task"
     if _has_any(lowered, ("烦", "难受", "委屈", "不开心", "心里", "想哭", "崩溃")):
         return "emotional_event"
+    if not _has_any(lowered, ("?", "？", "吗", "哪", "帮忙", "找找", "确认", "删除")) and _has_any(
+        lowered, ("今天", "昨天", "刚才", "最近", "小时候", "我妈", "我爸", "我把", "想起", "看见", "路过", "翻到", "吃饭")
+    ):
+        return "sharing"
     return "ambiguous"
 
 

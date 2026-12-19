@@ -86,8 +86,13 @@ logger = logging.getLogger("yishu.api.chat")
 
 router = make_router(prefix="/api/v1/chat", tags=["chat"])
 
-# 第 6 项助手（动态身份 / 标记守卫 / 危机覆盖）在 chat_care_helpers.py，
-# 本模块从顶部 import 后直接复用，避免 chat.py 越过 600 行结构棘轮阈值。
+
+def _block_empathy(status: str, codes: list[str]) -> bool:
+    # 仅语气类的改写建议可以放行。危机、明确拒绝和未知违规仍然阻断。
+    return status != "needs_rewrite" or not codes or any(
+        not code.startswith(("name:", "acknowledge:")) for code in codes
+    )
+
 
 @router.post("/messages", response_model=ApiResponse[ChatMessageOut])
 def post_message(
@@ -150,9 +155,13 @@ def post_message(
     except Exception:  # noqa: BLE001 —— 记忆读失败不能打断对话
         logger.exception("记忆快照读取失败 user=%s conv=%s", user.id, conversation_id)
         memory_snapshot = {"status": "unavailable", "note": "store_unavailable", "recent": []}
+    user_id = str(user.id)
+    history = _recent_history(db, user_id, conversation_id, exclude_id=message_id)
+    # 用户消息已提交。释放读快照，避免首次初始化 checkpoint 的并发索引反向等待此请求。
+    db.rollback()
     try:
         result = call_agent_chat(
-            user_id=str(user.id),
+            user_id=user_id,
             message=req.content,
             conversation_id=conversation_id,
             persona=persona,
@@ -165,9 +174,7 @@ def post_message(
             cadence_tier=req.cadence_tier,
             # 单会话下这份历史通常用不到（checkpoint 里有）；只在图状态为空时播种，
             # 作用是 checkpoint 丢了也不失忆（D-026 末段）
-            history=_recent_history(
-                db, str(user.id), conversation_id, exclude_id=message_id
-            ),
+            history=history,
         )
     except AgentServiceError as exc:
         code = ERR_CHAT_002 if exc.http_status == 504 else ERR_CHAT_001
@@ -199,12 +206,7 @@ def post_message(
     empathy = check_empathy(req.content, result.text, crisis=signal.level != "none")
     if empathy.status != "pass":
         codes = [v.code for v in empathy.violations]
-        # 硬拦只针对安全类（禁语/评判/诊断）。name / acknowledge 是**温度类**：
-        # agent 侧已在 output_validator 里拿本端点做过一次重写（见 app/api/guard.py），
-        # 到这里仍不完美就放行——"回复不够暖"的伤害远小于"你的消息被拦住"。
-        # 2026-11-30：原实现对任何 status != pass 都 422，与本节注释（"只拦评判/诊断"）不符，
-        # 实测把「妈住院了——…」这种正确复述也拦掉了。
-        hard = any(c.startswith(("taboo:", "judge:", "diagnosis:")) for c in codes)
+        hard = _block_empathy(empathy.status, codes)
         logger.warning(
             "agent 回复未通过共情检查 user=%s conv=%s status=%s hard=%s codes=%s",
             user.id,
@@ -292,6 +294,7 @@ def post_message_stream(
     # T29: 与非流式同口径 —— 锚点是数据库分配的真实 id，闭包里只读不改写。
     db.refresh(user_row)
     message_id = str(user_row.id)
+    db.rollback()  # refresh 启动了读事务；SSE 期间不能一直持有这个快照。
 
     def _frames():
         # ═══ A-1（2026-10-11 静态审查实锤）：消费+落库与**客户端连接解耦** ═══
@@ -379,6 +382,8 @@ def post_message_stream(
                 except Exception:  # noqa: BLE001 —— 记忆读失败不能打断流式对话
                     logger.exception("流式记忆快照读取失败 user=%s conv=%s", user_id, conversation_id)
                     memory_snapshot = {"status": "unavailable", "note": "store_unavailable", "recent": []}
+                history = _recent_history(session, user_id, conversation_id, exclude_id=message_id)
+                session.rollback()  # 与同步入口一致，调用 Agent 前结束只读事务。
                 for kind, payload in stream_agent_chat(
                     user_id=user_id,
                     message=req.content,
@@ -391,9 +396,7 @@ def post_message_stream(
                     care_observation=req.care_observation,
                     crisis_level=req.crisis_level,
                     cadence_tier=req.cadence_tier,
-                    history=_recent_history(
-                        session, user_id, conversation_id, exclude_id=message_id
-                    ),
+                    history=history,
                 ):
                     if kind == "delta":
                         raw_preview += str(payload)
@@ -488,13 +491,9 @@ def post_message_stream(
                         empathy.status,
                         [v.code for v in empathy.violations][:5],
                     )
-                    _offer(
-                        (
-                            "error",
-                            {"code": ERR_CHAT_004, "message": "AI 回复未通过温度检查，已拦截"},
-                        )
-                    )
-                    return
+                    if _block_empathy(empathy.status, [v.code for v in empathy.violations]):
+                        _offer(("error", {"code": ERR_CHAT_004, "message": "AI 回复未通过温度检查，已拦截"}))
+                        return
 
                 # 3) 落回复 + 终稿帧（形态与结构化附加的口径同非流式端点）。
                 # 落库**必然先于** done 帧投递（同序保证：客户端收到 done 时数据已持久化）

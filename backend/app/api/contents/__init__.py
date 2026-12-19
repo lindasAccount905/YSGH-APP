@@ -310,7 +310,7 @@ def batch_import_contents(
 def create_content(
     req: ContentCreate,
     db: Session = Depends(get_db),
-    memory: MemoryPort = Depends(get_memory_port),
+    memory: MemoryPort | None = Depends(get_memory_port),
     user: User = Depends(get_current_user),
 ):
     """内容入库：POST → contents 表 → 异步 AI 管线（RQ）→ 状态回写（API-002/API-016）"""
@@ -459,7 +459,7 @@ def create_content(
     # 内容创建成功后走 MemoryWritePort 双写入口。开关 MEMORY_DUAL_WRITE 默认 false
     # ⇒ 只写旧层（no-op shadow），新表不写；开关打开 ⇒ 同事务 savepoint 写 memory_entries。
     # 异常绝不影响内容主产物（与 shadow 写失败降级语义一致）。
-    if (record.text or "").strip():
+    if memory is not None and (record.text or "").strip():
         try:
             receipt = memory.write(
                 str(user.id),

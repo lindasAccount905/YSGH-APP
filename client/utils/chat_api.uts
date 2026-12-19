@@ -578,7 +578,8 @@ function streamChatOnce(conversationId: string, content: string, retried: boolea
 				// `instanceof UTSJSONObject` 判断**恒 false** ⇒ ① `code404` 恒空，CHAT_003 陈旧会话
 				// 自愈是**死代码**（"换账号后每条都 404、只能清 App 数据"的砖一直在）；② 错误码/文案
 				// 全丢，只剩 "HTTP_xxx"。现统一走 errBody（ArrayBuffer → UTF-8 解码 → 信封解析）。
-				const errBody = parseChatErrBody(res.data)
+				// 成功响应是 SSE，只有错误响应才按 JSON 信封解析。
+				const errBody: UTSJSONObject | null = status == 200 ? null : parseChatErrBody(res.data)
 				// 🚨 2026-10-11 静态审查 A3 修复：陈旧会话 id 的**自愈**。
 				// 背景：会话 id 是**设备级**存储（不随用户切换清理），而后端对未知/他人会话
 				// 一律 404 CHAT_003（IDOR 防护）。换账号 / 后端库重置后，本地这条 id 必然失效，

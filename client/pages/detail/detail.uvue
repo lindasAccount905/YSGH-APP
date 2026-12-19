@@ -216,7 +216,7 @@ import { fetchContentAiMeta, ContentAiMeta, updateContentRemark } from '@/utils/
 	let voicePlayable = ref(false)
 	let voiceNote = ref('')
 	// 正文来源行：画布静态「来自照片的 AI 描述」对语音记忆失真，按类型切换（照片默认保持画布原文）
-	let bodySource = ref('来自照片的 AI 描述 · 你也可以补充一句')
+	let bodySource = ref('你也可以补充一句')
 	// 卡19：来源行「你也可以补充一句」的用户补句（本地暂存，后端无 PATCH 补充端点 → 冷启动即失）
 	let bodySup = ref('')
 	// FE1：AI 打标 chips（tags_json，打标异步可能 null → 空数组=不显示区块）
@@ -280,6 +280,13 @@ import { fetchContentAiMeta, ContentAiMeta, updateContentRemark } from '@/utils/
 			// 2026-10-30（P1-20）：回显服务端备注。原实现从不读 remark（ContentDetail 也没解析）
 			// ⇒ 备注只能"保存后写内存"，退出重进即丢，页面注释还据此误判"后端无端点"。
 			bodySup.value = d.remark
+			if (d.contentType == 'photo') {
+				bodySource.value = '来自照片的 AI 描述 · 你也可以补充一句'
+			} else if (d.contentType == 'text') {
+				bodySource.value = '文字记忆 · 你也可以补充一句'
+			} else {
+				bodySource.value = '你也可以补充一句'
+			}
 			// W0-2：语音记忆 → F5b 语音卡显示 + 播放引擎按 contentId 接线（audio 端点，W0-1）
 			if (d.contentType == 'voice') {
 				isVoice.value = true

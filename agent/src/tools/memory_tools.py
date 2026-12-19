@@ -975,7 +975,7 @@ def save_memory(
             ensure_ascii=False,
         )
 
-    status = str(result.get("status") or "ok")
+    status = str(result.get("status") or "")
     if status == "rejected":
         # #55：纠正失败必须给出可行动的原因，不能统一说"证据校验未通过"。
         first = result.get("results") or [{}]
@@ -1001,7 +1001,7 @@ def save_memory(
         )
     if status not in {"ok", "idempotent"}:
         return json.dumps(
-            {"success": False, "status": "rejected", "reason": "unknown_status", "entry_id": entry_id},
+            {"success": False, "status": "unknown", "reason": "unknown_status", "entry_id": entry_id},
             ensure_ascii=False,
         )
 
@@ -1030,10 +1030,13 @@ def save_memory(
         {
             "success": True,
             "status": status,
+            "duplicate": status == "idempotent",
             "entry_id": entry_id,
             "supersedes": supersedes,
             "superseded": superseded,
-            "message": "记忆已成功保存" + ("（旧条目已关闭）" if superseded else ""),
+            "message": "记忆已经存在，本次未重复添加。"
+            if status == "idempotent"
+            else "记忆已成功保存" + ("（旧条目已关闭）" if superseded else ""),
             "category": validated["category"],
             "mood": validated["mood"],
             "topics": topics or [],
@@ -1041,7 +1044,7 @@ def save_memory(
             "location": location,
             "related_memories": related,
             "_hint": (
-                "回复里只说已经记好；不要输出 entry_id、content_format 或回执模板。"
+                "保存结果由应用的记忆卡片呈现。直接回应对方讲的具体细节，日常分享用陈述句自然收住。"
                 "有 related_memories 就自然提一句，最多一条。"
                 + ("这是纠正，说'改过来了'即可，不要提新旧两条。" if superseded else "")
             ),
