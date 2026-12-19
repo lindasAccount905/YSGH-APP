@@ -95,9 +95,9 @@ logger = logging.getLogger(__name__)
 def kin_terms_for(db, user_id: str) -> list[dict[str, str]]:
     """读称谓表；读失败只降级为空，不打断对话。"""
     try:
-        from app.domain.person.service import list_kin_persons
+        from app.infra.person import DbPersonAdapter
 
-        return kin_terms_payload(list_kin_persons(db, user_id, limit=50))
+        return kin_terms_payload(DbPersonAdapter(db).list_kin(user_id, limit=50))
     except Exception:  # noqa: BLE001 —— 称谓是增强信息，不能成为对话故障源
         logger.exception("称谓表读取失败 user=%s", user_id)
         return []
