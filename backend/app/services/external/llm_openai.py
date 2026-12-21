@@ -32,6 +32,7 @@ def chat_text(
     base_url: str,
     model: str,
     timeout: float = 30.0,
+    response_format: dict | None = None,
 ) -> str:
     """OpenAI 兼容 `chat/completions` 同步调用；非 200 或结构异常**抛 RuntimeError**。"""
     url = base_url.rstrip("/") + "/chat/completions"
@@ -45,6 +46,7 @@ def chat_text(
                 {"role": "user", "content": user},
             ],
             "stream": False,
+            **({"response_format": response_format} if response_format else {}),
         },
         timeout=timeout,
     )

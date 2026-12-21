@@ -223,14 +223,23 @@ def _classify(text: str) -> BriefId:
     return "ambiguous"
 
 
-def build_response_brief(text: str, *, message_id: str | None = None) -> ResponseBrief:
+class BriefIntent(BaseModel):
+    """Only this field may come from the classifier."""
+
+    model_config = ConfigDict(extra="forbid")
+    brief_id: BriefId
+
+
+def build_response_brief(
+    text: str, *, message_id: str | None = None, intent: BriefIntent | None = None
+) -> ResponseBrief:
     """Return a complete prose brief; deterministic and side-effect free.
 
     ``message_id`` must come from the backend's already-persisted user message.
     This function never generates one: a missing anchor stays ``None`` rather
     than being fabricated, so downstream evidence checks can reject it.
     """
-    brief_id = _classify(text)
+    brief_id = intent.brief_id if intent else _classify(text)
     quote = text.strip().replace("\n", " ")[:80]
     template = dict(_TEMPLATES[brief_id])
     template["what_she_heard"] = f"对方这一轮的原话是：“{quote}”。" + template["what_she_heard"]

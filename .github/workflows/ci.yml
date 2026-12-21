@@ -108,6 +108,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
@@ -143,6 +145,27 @@ jobs:
         working-directory: agent
         run: uv run python -m pytest tests -q
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Replay synthetic responses and check offline red-team fixtures
+        env:
+          PROMPTFOO_DISABLE_TELEMETRY: '1'
+          PROMPTFOO_DISABLE_UPDATE: '1'
+          LANGSMITH_TRACING: 'false'
+          AGENT_REPLY_FORMAT: json_object
+        run: |
+          export PATH="$PWD/agent/.venv/bin:$PATH"
+          export PYTHONPATH="$PWD/agent/src" PROMPTFOO_PYTHON="$PWD/agent/.venv/bin/python"
+          python scripts/prompt_redteam.py --offline
+          npx --yes promptfoo@0.128.0 eval --no-cache --no-write --max-concurrency 1
+      - name: Scan Git changes for exposed credentials
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+          GITLEAKS_ENABLE_SUMMARY: 'false'
       - name: Build production Agent image
         # 测试环境与生产镜像分开：pytest 依赖不进生产镜像，但镜像必须能真实构建。
         run: docker build --build-arg DEBIAN_MIRROR=deb.debian.org -f deploy/Dockerfile.agent -t yishu-agent:ci .

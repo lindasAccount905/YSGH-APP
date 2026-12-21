@@ -141,3 +141,13 @@ def test_timeout_wrapper_preserves_request_context():
         assert result == ("ok", "u-1")
     finally:
         request_context.reset(token)
+
+
+def test_timed_out_write_does_not_succeed_or_retry(monkeypatch):
+    from unittest.mock import Mock
+
+    invoke = Mock(return_value=(None, True))
+    monkeypatch.setattr(rs, "_invoke", invoke)
+    with pytest.raises(RuntimeError, match="TimeoutError"):
+        rs.call("save_memory", lambda _: None, object(), retryable=False, timeout_s=1)
+    invoke.assert_called_once()

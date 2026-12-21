@@ -99,6 +99,8 @@ class Settings(BaseSettings):
     )
     deepseek_base_url: str = "https://api.deepseek.com/v1"
     deepseek_model: str = "deepseek-chat"
+    # Optional JSON classification via the configured OpenAI-compatible endpoint.
+    response_brief_model: str = ""
 
     # ── 微信绑定（2026-10-15 · 台账 §7.29）────────────────────────────────────
     # 授权登录（uni.login → code2session）成功后写入 `user_wechat_bindings` 用的**渠道**值：

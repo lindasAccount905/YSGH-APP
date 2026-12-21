@@ -36,7 +36,6 @@ litellm_settings:
   drop_params: true
   enable_redis_auth_cache: true
   request_timeout: 60
-  num_retries: 1
   fallbacks:
     - deepseek-v4.1-flash: ["qwen3.8-flash"]
     - deepseek-v4-flash: ["qwen3.8-flash"]
@@ -52,4 +51,6 @@ general_settings:
 # 单层重试：只在这里重试，应用层不再叠加（避免 retry amplification）。
 # num_retries 覆盖 429/5xx/超时；litellm 自带指数退避。
 router_settings:
-  num_retries: 2
+  num_retries: 1
+  allowed_fails: 3
+  cooldown_time: 60

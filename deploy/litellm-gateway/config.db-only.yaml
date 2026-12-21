@@ -9,7 +9,6 @@ litellm_settings:
   drop_params: true
   enable_redis_auth_cache: true
   request_timeout: 60
-  num_retries: 1
   fallbacks:
     - deepseek-v4.1-flash: ["qwen3.8-flash"]
     - deepseek-v4-flash: ["qwen3.8-flash"]
@@ -21,3 +20,7 @@ general_settings:
   store_model_in_db: true
   coordination_redis:
     url: os.environ/REDIS_URL
+router_settings:
+  num_retries: 1
+  allowed_fails: 3
+  cooldown_time: 60

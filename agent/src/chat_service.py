@@ -187,12 +187,18 @@ def _agent_summary_fields(summary: dict) -> dict:
     }
 
 
-def _run_fingerprints() -> dict:
+def _run_fingerprints(ctx, diag: dict) -> dict:
     """本轮 prompt 组合的短指纹（P-06）；取不到时给空串，绝不影响出话。"""
     try:
         from agents.prompt_manifest import safe_fingerprints
 
-        return safe_fingerprints()
+        variant = (diag.get("budget") or {}).get("variant") or "B"
+        fps = ctx.extra.get("turn_fps") or safe_fingerprints(variant)
+        if os.getenv("AGENT_LANGSMITH_SUMMARY") == "1":
+            from agents.prompt_manifest import record_summary
+
+            record_summary(variant, fps, diag)
+        return fps
     except Exception:  # noqa: BLE001 —— 指纹是诊断信息，不是链路依赖
         return {"sp_fp": "", "cards_fp": "", "skills_fp": "", "tools_fp": "", "manifest_fp": ""}
 
@@ -799,7 +805,7 @@ def chat(req: ChatRequest, x_agent_token: str | None = Header(default=None)) -> 
         diag = result.get("_diag") if isinstance(result, dict) else None
         diag = diag or {}
         # P-06：一次取出，两处用（指纹带缓存，但没必要每轮调两次）
-        fps = _run_fingerprints()
+        fps = _run_fingerprints(ctx, {**diag, "latency_ms": latency_ms})
         log_event(
             "chat_done",
             user_id=user_id,
@@ -1026,7 +1032,7 @@ def chat_stream(req: ChatRequest, x_agent_token: str | None = Header(default=Non
                     latency_ms = int((time.monotonic() - started) * 1000)
                     diag = payload.get("_diag") if isinstance(payload, dict) else None
                     diag = diag or {}
-                    fps = _run_fingerprints()
+                    fps = _run_fingerprints(ctx, {**diag, "latency_ms": latency_ms})
                     log_event(
                         "chat_stream_done",
                         user_id=user_id,

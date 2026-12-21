@@ -11,6 +11,7 @@ dependencies = [
     "langgraph-prebuilt==1.0.2",
     "langgraph-sdk==0.2.9",
     "langsmith==0.4.39",
+    "tenacity==9.1.4",
     "fastapi>=0.121,<1",
     "uvicorn>=0.38,<1",
     "pydantic>=2.12,<3",

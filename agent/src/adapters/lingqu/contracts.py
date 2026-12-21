@@ -76,7 +76,7 @@ class ModelRequest(LingquModel):
     # ``chat`` is the main-chain routing key (design v2 §3.3). The other
     # purposes are reserved for the background digest worker.
     purpose: Literal["muse", "librarian_rewrite", "provenance", "sculptor", "digest", "chat"] = "muse"
-    system: str = Field(min_length=1, max_length=8000)
+    system: str = Field(min_length=1, max_length=24000)
     user: str = Field(min_length=1, max_length=8000)
     # OpenAI-style complete conversation. ``engine`` prefers this when present
     # and only falls back to the [system, user] pair for legacy callers.
@@ -137,7 +137,7 @@ class LLMRequest(LingquModel):
     """One model call as seen by ``LingquGateway.complete``."""
 
     purpose: Literal["muse", "librarian_rewrite", "provenance", "sculptor", "digest", "chat"] = "muse"
-    system: str = Field(min_length=1, max_length=8000)
+    system: str = Field(min_length=1, max_length=24000)
     user: str = Field(min_length=1, max_length=8000)
     messages: tuple[dict[str, Any], ...] = ()
     tools: tuple[str, ...] = ()

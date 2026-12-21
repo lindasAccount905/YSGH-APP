@@ -116,3 +116,26 @@ def test_sharing_does_not_prompt_for_clarification():
     assert build_response_brief("帮我整理昨天的照片").brief_id == "task"
     assert build_response_brief("我妈昨天去了医院").brief_id == "health"
     assert build_response_brief("今天发生了什么？").brief_id != "sharing"
+
+
+def test_native_intent_cannot_override_evidence(monkeypatch):
+    from app.infra import response_brief as base
+
+    monkeypatch.setattr(base.settings, "llm_provider", "deepseek")
+    monkeypatch.setattr(base.settings, "response_brief_model", "test-model")
+    monkeypatch.setattr(base, "llm_available", lambda: True)
+    results = iter(['{"brief_id":"grief"}', '{"brief_id":"grief","message_id":"fake"}', 'invalid'])
+
+    def mock_model(system, user, **kwargs):
+        assert kwargs["response_format"] == {"type": "json_object"}
+        assert kwargs["timeout"] == 2.0
+        assert "real-id" not in system + user
+        return next(results)
+
+    monkeypatch.setattr(base.llm_openai, "chat_text", mock_model)
+    text = "帮我总结一下"
+    for expected in ("grief", "task", "task"):
+        brief = base.chat_response_brief(text, message_id="real-id")
+        assert (brief.brief_id, brief.message_id) == (expected, "real-id")
+    monkeypatch.setattr(base.settings, "response_brief_model", "")
+    assert base.chat_response_brief(text) == build_response_brief(text)

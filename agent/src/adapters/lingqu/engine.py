@@ -60,18 +60,10 @@ class LiteLLMEngine:
             raise ProviderDown("litellm is not installed") from exc
 
         model = f"openai/{profile.model}" if credential.gateway else profile.litellm_model
-        # Full conversation wins: a tool-bearing turn contains assistant
-        # tool_calls plus tool results, which cannot be reconstructed from the
-        # legacy (system, user) pair. Fall back for Muse/digest callers that
-        # never filled ``messages``.
-        messages = (
-            list(request.messages)
-            if request.messages
-            else [
-                {"role": "system", "content": request.system},
-                {"role": "user", "content": request.user},
-            ]
-        )
+        # split_messages puts the trusted prompt outside the tool transcript.
+        messages = list(request.messages) or [{"role": "user", "content": request.user}]
+        if messages[0].get("role") != "system":
+            messages.insert(0, {"role": "system", "content": request.system})
         kwargs: dict = {
             "model": model,
             "messages": messages,
@@ -80,6 +72,9 @@ class LiteLLMEngine:
             "api_key": credential.api_key,
             "drop_params": True,
         }
+        if credential.gateway:
+            # Gateway owns model retries. Never retry a whole tool-bearing run.
+            kwargs["num_retries"] = 0
         if credential.base_url:
             kwargs["api_base"] = credential.base_url
         if request.tools:
@@ -90,6 +85,9 @@ class LiteLLMEngine:
         else:
             kwargs["max_tokens"] = request.max_tokens
         extra = {**profile.extra_body, **request.extra_body}
+        if "response_format" in extra:
+            kwargs["response_format"] = extra.pop("response_format")
+            kwargs["drop_params"] = False
         if extra:
             kwargs["extra_body"] = extra
 

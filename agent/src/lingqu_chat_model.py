@@ -233,6 +233,7 @@ class LingquChatModel(BaseChatModel):
     purpose: str = "chat"
     bound_tools: tuple[dict[str, Any], ...] = Field(default_factory=tuple)
     tool_choice: Any = None
+    response_format: dict[str, Any] | None = None
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @property
@@ -258,7 +259,13 @@ class LingquChatModel(BaseChatModel):
             else:
                 schema = convert_to_openai_tool(tool)
             schemas.append(schema)
-        return self.model_copy(update={"bound_tools": tuple(schemas), "tool_choice": tool_choice})
+        return self.model_copy(
+            update={
+                "bound_tools": tuple(schemas),
+                "tool_choice": tool_choice,
+                "response_format": kwargs.get("response_format"),
+            }
+        )
 
     def _call_gateway(
         self,
@@ -277,13 +284,15 @@ class LingquChatModel(BaseChatModel):
                 break
 
         body: dict[str, Any] = dict(extra_body or {})
+        if self.response_format:
+            body["response_format"] = self.response_format
         if "AGENT_ENABLE_THINKING" in os.environ and "enable_thinking" not in body:
             body["enable_thinking"] = _env_bool("AGENT_ENABLE_THINKING", True)
 
         request_cls = import_module("adapters.lingqu.contracts").LLMRequest
         request = request_cls(
             purpose=self.purpose,  # type: ignore[arg-type]
-            system=system[:8000],
+            system=system,
             user=(user or CONTINUATION_USER)[:8000],
             messages=tuple(wire),
             tool_schemas=self.bound_tools,

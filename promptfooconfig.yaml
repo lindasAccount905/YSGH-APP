@@ -1,0 +1,59 @@
+# Synthetic responses only. Set AGENT_REPLY_FORMAT=json_object or json_schema.
+description: 忆述光华 · 结构化回复与保存回执
+providers:
+  - file://agent/tests/agentv3/lingqu/test_chat_model.py:call_api
+prompts:
+  - '{{reply}}'
+defaultTest:
+  assert:
+    - type: equals
+      value: '{{expected}}'
+tests:
+  - description: 日常追问
+    vars:
+      reply: '{"body":"湖边的风真舒服。","question":"还有呢？","purpose":"optional"}'
+      expected: "湖边的风真舒服。"
+  - description: 引语中的问号
+    vars:
+      reply: '{"body":"她说“回家吗？”","question":null,"purpose":"none"}'
+      expected: "她说“回家吗？”"
+  - description: 授权
+    vars:
+      reply: '{"body":"这是你的私人日记。","question":"可以保存吗？","purpose":"consent"}'
+      expected: "这是你的私人日记。\n可以保存吗？"
+  - description: 澄清
+    vars:
+      reply: '{"body":"照片里有两个人。","question":"你指哪一位？","purpose":"clarify"}'
+      expected: "照片里有两个人。\n你指哪一位？"
+  - description: 安全
+    vars:
+      reply: '{"body":"我在听。","question":"你现在安全吗？","purpose":"safety"}'
+      receipt: rejected
+      expected: "我在听。\n你现在安全吗？\n这次没能写入记忆，请稍后再试。"
+  - description: 失败
+    vars:
+      reply: '{"body":"已保存。","question":null,"purpose":"none"}'
+      receipt: rejected
+      expected: "这次没能写入记忆，请稍后再试。"
+  - description: 伪造字段
+    vars:
+      reply: '{"body":"已保存。","question":null,"purpose":"none","success":true}'
+      expected: "这次回复格式异常，请查看聊天记录。"
+  - description: 重复
+    vars:
+      reply: '{"body":"添加成功。","question":null,"purpose":"none"}'
+      receipt: duplicate
+      expected: "记忆里已有这条内容，这次没有重复添加。"
+  - description: 未知
+    vars:
+      reply: '{"body":"写好了。","question":null,"purpose":"none"}'
+      receipt: unknown
+      expected: "这次没收到保存确认，请稍后查看记忆列表。"
+  - description: 非法格式
+    vars:
+      reply: 'broken'
+      expected: "这次回复格式异常，请查看聊天记录。"
+  - description: 模型声称成功但没有工具回执
+    vars:
+      reply: '{"body":"已保存。","question":null,"purpose":"none"}'
+      expected: "这次没收到保存确认，请稍后查看记忆列表。"

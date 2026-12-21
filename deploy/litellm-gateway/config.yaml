@@ -35,7 +35,6 @@ model_list:
 litellm_settings:
   drop_params: true
   request_timeout: 60
-  num_retries: 1
   fallbacks:
     - deepseek-v4.1-flash: ["qwen3.8-flash"]
     - deepseek-v4-flash: ["qwen3.8-flash"]
@@ -43,3 +42,7 @@ litellm_settings:
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
+router_settings:
+  num_retries: 1
+  allowed_fails: 3
+  cooldown_time: 60

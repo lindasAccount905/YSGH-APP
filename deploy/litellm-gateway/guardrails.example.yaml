@@ -1,0 +1,25 @@
+# Optional overlay for an approved gateway. Verify regional policy and Chinese
+# Presidio recognizers before merging this list into the service configuration.
+guardrails:
+  - guardrail_name: local-pii
+    litellm_params:
+      guardrail: presidio
+      mode: pre_call
+      default_on: true
+      presidio_language: zh
+      presidio_analyzer_api_base: os.environ/PRESIDIO_ANALYZER_API_BASE
+      presidio_anonymizer_api_base: os.environ/PRESIDIO_ANONYMIZER_API_BASE
+  - guardrail_name: prompt-shield
+    litellm_params:
+      guardrail: azure/prompt_shield
+      mode: pre_call
+      default_on: true
+      api_key: os.environ/AZURE_CONTENT_SAFETY_KEY
+      api_base: os.environ/AZURE_CONTENT_SAFETY_ENDPOINT
+  - guardrail_name: response-moderation
+    litellm_params:
+      guardrail: azure/text_moderations
+      mode: post_call
+      default_on: true
+      api_key: os.environ/AZURE_CONTENT_SAFETY_KEY
+      api_base: os.environ/AZURE_CONTENT_SAFETY_ENDPOINT

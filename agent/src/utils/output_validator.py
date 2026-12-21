@@ -107,30 +107,19 @@ def _record_call_usage(message: object) -> None:
 
 
 def _invoke_with_budget(messages: list, budget_s: float) -> str | None:
-    """在独立预算内跑一次模型调用；超时/失败返回 None（调用方降级）。
-
-    用线程池而不是信号：校验器跑在 uvicorn 线程里，signal 只能主线程用。
-    超时后线程会继续跑完（无法强杀），但主流程不再等它——对"增强路径"可接受。
-    """
-    import concurrent.futures
-
-    def call() -> str:
+    """把超时交给模型客户端，避免退出线程池时仍等到请求结束。"""
+    try:
         from lingqu_chat_model import build_model
 
-        out = build_model(purpose="chat").invoke(messages)
+        out = build_model(purpose="chat").invoke(messages, timeout=budget_s)
         _record_call_usage(out)
         text = getattr(out, "content", "") or ""
         if isinstance(text, list):
             text = "".join(str(part.get("text", "")) if isinstance(part, dict) else str(part) for part in text)
-        return str(text).strip()
-
-    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        future = pool.submit(call)
-        try:
-            return future.result(timeout=budget_s) or None
-        except Exception as exc:  # noqa: BLE001 —— 增强路径失败一律降级
-            logger.warning("共情阶段超时/失败（%.1fs）: %s", budget_s, str(exc)[:100])
-            return None
+        return str(text).strip() or None
+    except Exception as exc:
+        logger.warning("共情阶段超时/失败（%.1fs）: %s", budget_s, type(exc).__name__)
+        return None
 
 
 def _rewrite_reply_only(user_text: str, reply_text: str, issue: str) -> str | None:
@@ -1103,7 +1092,7 @@ def run_agent_with_validation(
 
         # 任何"可重试"的质量问题（形态/语言/共情/措辞）都只改写这一句：
         # 独立预算、不碰工具、失败就退回原回复。
-        if retryable and round_num >= 1:
+        if retryable and round_num >= 1 and (config.get("metadata") or {}).get("reply_format", "text") == "text":
             rewritten = _rewrite_reply_only(str(query), ai_reply, issues)
             if rewritten:
                 passed2, issues2 = validator.validate(rewritten, messages)
@@ -1458,7 +1447,7 @@ def _apply_receipts(query: str, messages: list) -> str:
     outcomes = [state for _, _, state in _save_results(messages)]
     for msg in reversed(_messages_since_last_human(messages)):
         if isinstance(msg, AIMessage) and isinstance(msg.content, str) and msg.content.strip():
-            text = delivered_text(query, msg.content, outcomes)
+            text = delivered_text(query, msg.content, outcomes, metadata=msg.response_metadata)
             if not text:
                 # A question-only turn cannot be fixed by dropping punctuation.
                 rewrite = _rewrite_reply_only(
@@ -1623,7 +1612,8 @@ def stream_agent_with_validation(
 
     log_event("stream_round_start", round=1, max_rounds=max_rounds)
     streamed_len = 0
-    hold_preview = False
+    structured = (config.get("metadata") or {}).get("reply_format", "text") != "text"
+    hold_preview = structured
     try:
         # `stream_mode` 传列表 ⇒ 逐条产出 `(mode, payload)`：
         #   messages → (message_chunk, metadata)：token 增量
@@ -1692,7 +1682,7 @@ def stream_agent_with_validation(
     retryable, reason = _classify_issues(issues)
     elapsed_s = time.perf_counter() - started
     budget_left = budget_s - elapsed_s
-    will_retry = max_rounds > rounds_used and retryable and budget_left > _MIN_RETRY_BUDGET_S
+    will_retry = not structured and max_rounds > rounds_used and retryable and budget_left > _MIN_RETRY_BUDGET_S
     log_event(
         "validator_fail",
         level=logging.WARNING,

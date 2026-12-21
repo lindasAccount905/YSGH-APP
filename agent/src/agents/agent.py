@@ -25,7 +25,7 @@ from agents.prompt_layers import PromptAssembler, PromptPersonaView
 # `_TOOL_LIST` 一律走函数内延迟导入，这里顶层导入是安全的。
 from agents.prompt_manifest import safe_fingerprints
 from agents.skills import read_skill, reset_read_skills
-from agents.sp_loader import SpBudgetError, load_sp, sp_mtime
+from agents.sp_loader import SpBudgetError, hub_prompt, load_sp, sp_mtime
 
 # 唯一模型出口（设计 v2 §3.5）：`build_model()` 按 AGENT_LLM_BACKEND 决定走
 # Lingqu 网关还是 direct 备用通道。此处不再直接构造任何直连客户端。
@@ -55,6 +55,7 @@ from tools.url_fetch_tools import (
     link_memory_to_collection,
 )
 from utils.output_validator import run_agent_with_validation
+from utils.reply_delivery import reply_format, structured_reply
 from yishu.context import request_context
 
 # config.tools 仅作参考清单，运行时唯一真源是 _TOOL_LIST()；此处只读取 sp。
@@ -470,7 +471,7 @@ def _TOOL_LIST() -> list:
 # ContextVar 保证同进程两个用户互不串味；audit 字段没有装配器入参。
 
 
-def _prompt_state(variant: str = "B") -> tuple[str, tuple[float, float], str]:
+def _prompt_state(variant: str = "B") -> tuple[str, tuple[float, float | str], str]:
     """当前生效的基座 prompt + 缓存键 + 来源。
 
     `AGENT_PROMPT_FILE`（可选）：指向一个纯文本 prompt 文件。设了就用它，
@@ -480,6 +481,10 @@ def _prompt_state(variant: str = "B") -> tuple[str, tuple[float, float], str]:
     """
     config_path = Path(__file__).resolve().parents[2] / LLM_CONFIG
     config_mtime = config_path.stat().st_mtime if config_path.exists() else 0.0
+    hub = os.getenv(f"AGENT_LANGSMITH_PROMPT_{variant}")
+    if hub:
+        text, revision = hub_prompt(hub)
+        return text, (config_mtime, revision), "langsmith:" + revision
     # B 组可以单独指一份 prompt 文件（灰度）；A 组永远走 base。
     # 只设 AGENT_PROMPT_FILE 时两组同文——那是"热替换"，不是灰度。
     override = ""
@@ -641,7 +646,7 @@ def build_agent(ctx=None):
         model=llm,
         system_prompt=prompt,
         tools=[*tools, read_skill],  # skill 读取工具不入 _TOOL_LIST / parity
-        middleware=[wrapup_when_budget_spent, handle_tool_errors, inject_turn_context],
+        middleware=[wrapup_when_budget_spent, handle_tool_errors, inject_turn_context, structured_reply],
         checkpointer=get_memory_saver(),
         state_schema=AgentState,
     )
@@ -672,10 +677,14 @@ def reset_agent_cache() -> None:
     """
     global _AGENT_CACHE  # noqa: PLW0603 —— 缓存原地重置是既有设计（存量违规收敛）
     global _AGENT_NO_TOOLS  # noqa: PLW0603 —— 同上，存量缓存重置口径
-    _AGENT_CACHE = None
+    _AGENT_CACHE.clear()
     # 无工具重试 agent 也缓存了模型；切 AGENT_LLM_BACKEND 时两个都必须重建，
     # 否则重试轮仍走旧出口，破坏"一次请求只有一个出口"。
     _AGENT_NO_TOOLS = None
+    from agents.prompt_manifest import reset_manifest_cache
+
+    reset_manifest_cache()
+    hub_prompt.cache_clear()
     reset_gateway_cache()
     try:
         from llm_provider import reset_llm_cache
@@ -696,6 +705,7 @@ def build_agent_no_tools(ctx=None):
     global _AGENT_NO_TOOLS  # noqa: PLW0603 —— 同上，存量缓存重置口径
     variant = run_budget.current().variant if run_budget.current() else "B"
     prompt, cache_key, _source = _prompt_state(variant)
+    cache_key = (variant, *cache_key)
     cached = _AGENT_NO_TOOLS
     if cached is not None and cached.get("key") == cache_key:
         return cached["agent"]
@@ -706,7 +716,7 @@ def build_agent_no_tools(ctx=None):
         tools=[],  # 关键：无工具（重试轮连 read_skill 也不给）
         # 重试轮无工具（连 read_skill 也不给），技能目录也不再额外注入；
         # PromptAssembler 的 skill_catalog 层仍按 ctx 渲染，调用方不传就不出现。
-        middleware=[wrapup_when_budget_spent, handle_tool_errors, inject_turn_context],
+        middleware=[wrapup_when_budget_spent, handle_tool_errors, inject_turn_context, structured_reply],
         checkpointer=get_memory_saver(),
         state_schema=AgentState,
     )
@@ -765,8 +775,6 @@ def _prepare_run(user_id: str, ctx):
         log_audit("agent_missing_user_id", method=(ctx.method if ctx else "unknown"))
         raise ValueError("user_id 缺失，拒绝执行（防止跨用户串档）")
 
-    agent = build_agent(ctx)
-
     # 将 user_id 注入到 request_context，供工具函数获取
     if ctx:
         ctx.user_id = user_id
@@ -779,7 +787,10 @@ def _prepare_run(user_id: str, ctx):
     # 的技能在下一轮被误判为"已读"而拿不到正文。
     reset_read_skills()
     # 单轮预算（H-01）：每轮一份，含墙钟 / 工具次数 / 同签名重复
-    run_budget.start_run()
+    budget = run_budget.start_run()
+    agent = build_agent(ctx)
+    # Freeze the version used by this turn, including in the SSE worker.
+    ctx.extra["turn_fps"] = safe_fingerprints(budget.variant)
 
     # 对话上下文隔离：优先用调用方给的 thread_id（run_agent HTTP 入口传的是
     # 会话 id），缺省才退回 user_id。
@@ -804,6 +815,7 @@ def _prepare_run(user_id: str, ctx):
     config = {
         "configurable": {"thread_id": thread_id},
         "recursion_limit": recursion_limit,
+        "metadata": {"variant": budget.variant, "reply_format": reply_format(), **ctx.extra["turn_fps"]},
     }
     heal_dangling_tool_calls(agent, config)
     return agent, config

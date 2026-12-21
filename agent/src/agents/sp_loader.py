@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+from functools import lru_cache
 from pathlib import Path
 
 SP_DIR = Path(__file__).resolve().parents[2] / "config" / "prompts" / "sp"
@@ -16,6 +17,25 @@ MANIFEST = SP_DIR / "manifest.json"
 
 class SpBudgetError(RuntimeError):
     """某块超出独立预算；应更新 manifest 的 budget 并走 prompt gate。"""
+
+
+@lru_cache(maxsize=8)
+def hub_prompt(identifier: str) -> tuple[str, str]:
+    """Fetch a pinned, static LangSmith text prompt without loading executable objects."""
+    from langsmith import Client
+
+    _, _, revision = identifier.rpartition(":")
+    if not (8 <= len(revision) <= 64 and all(c in "0123456789abcdef" for c in revision)):
+        raise ValueError("Pin a LangSmith prompt commit, not a mutable alias")
+    commit = Client(timeout_ms=3000).pull_prompt_commit(identifier, include_model=False)
+    spec = commit.manifest
+    if not commit.commit_hash.startswith(revision) or spec.get("id", [])[-1:] != ["PromptTemplate"]:
+        raise ValueError("Expected a verified static PromptTemplate")
+    args = spec["kwargs"]
+    text = args["template"]
+    if args.get("input_variables") or not isinstance(text, str) or not text.strip() or len(text) > 13500:
+        raise SpBudgetError("Expected a non-empty static base prompt within the prompt budget")
+    return text, commit.commit_hash
 
 
 def _blocks() -> list[dict]:

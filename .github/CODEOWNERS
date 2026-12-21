@@ -1,0 +1,17 @@
+# Prompt, model gateway and release controls
+/agent/src/agents/ @zqhmy1234
+/agent/src/utils/ @zqhmy1234
+/agent/src/lingqu_chat_model.py @zqhmy1234
+/agent/src/adapters/lingqu/ @zqhmy1234
+/agent/config/ @zqhmy1234
+/agent/src/chat_service.py @zqhmy1234
+/agent/src/skills/ @zqhmy1234
+/agent/tests/agentv3/lingqu/ @zqhmy1234
+/backend/app/infra/response_brief.py @zqhmy1234
+/backend/app/domain/human/ @zqhmy1234
+/scripts/prompt*.py @zqhmy1234
+/.githooks/ @zqhmy1234
+/deploy/litellm-gateway/ @zqhmy1234
+/promptfooconfig.yaml @zqhmy1234
+/.github/ @zqhmy1234
+/.pre-commit-config.yaml @zqhmy1234

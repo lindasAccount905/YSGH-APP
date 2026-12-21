@@ -5,6 +5,12 @@
 # 注：2026-08-26 快/全量拆分——hook 只跑快速门禁（默认模式）；
 #     全量门禁（含全量测试）：python scripts/review_agent.py --full（CI 与集成验收用）
 
+if command -v pre-commit >/dev/null 2>&1; then
+    pre-commit run gitleaks || exit 1
+else
+    echo "Local secret scan unavailable (pre-commit missing). CI will run Gitleaks."
+fi
+
 echo "=== [pre-commit] 代码质量审核（快速门禁） ==="
 # Use python3: macOS has no bare `python`; Windows usually has python launcher.
 if command -v python3 >/dev/null 2>&1; then

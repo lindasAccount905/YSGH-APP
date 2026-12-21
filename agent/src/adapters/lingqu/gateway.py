@@ -11,7 +11,6 @@ the deleted ``harness`` / ``ports`` packages are not needed to call a model.
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import time
@@ -141,12 +140,9 @@ class LingquGateway:
                     fallback_index=index,
                 )
                 if os.getenv("AGENT_DEBUG_LLM_BODY") == "1":
-                    # 只在上游 4xx/5xx 时打印，且截断：用于定位"报文里到底缺了什么"
+                    # 仅记录请求规模，禁止把对话内容写到日志
                     logger.warning(
-                        "llm_request_failed kind=%s extra_body=%s messages=%s",
-                        error.kind,
-                        json.dumps(model_request.extra_body, ensure_ascii=False)[:300],
-                        json.dumps(list(model_request.messages), ensure_ascii=False)[:2000],
+                        "llm_request_failed kind=%s message_count=%s", error.kind, len(model_request.messages)
                     )
                 if should_fallback(error) and index < len(candidates) - 1:
                     continue

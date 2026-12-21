@@ -420,3 +420,113 @@ def test_tool_choice_none_is_forwarded_to_gateway():
     model = LingquChatModel(gateway=gw).bind_tools([search_memories], tool_choice="none")
     model.invoke([HumanMessage(content="hi")])
     assert gw.calls[-1].tool_choice == "none"
+
+
+@pytest.mark.parametrize("mode", ["json_object", "json_schema"])
+@pytest.mark.parametrize("purpose", ["optional", "consent", "safety"])
+def test_native_turn_reply(monkeypatch, mode, purpose):
+    import json
+
+    from langchain.agents import create_agent
+
+    from utils.reply_delivery import structured_reply
+
+    monkeypatch.setenv("AGENT_REPLY_FORMAT", mode)
+    body = "我记得她说过“保存好这封信”。"
+    question = "你现在安全吗？" if purpose == "safety" else "可以吗？"
+    reply = json.dumps(dict(body=body, question=question, purpose=purpose), ensure_ascii=False)
+    gateway = FakeGateway(LLMResponse(text=reply, finish="stop"))
+    system = "长" * 12000 + "保留最后的规则"
+    graph = create_agent(model=LingquChatModel(gateway=gateway), system_prompt=system, middleware=[structured_reply])
+    result = graph.invoke({"messages": [HumanMessage(content="今天我想起她了")]})
+    assert len(gateway.calls) == 1
+    assert system in gateway.calls[0].system
+    assert gateway.calls[0].extra_body["response_format"]["type"] == mode
+    msg = result["messages"][-1]
+    assert msg.content == (body if purpose == "optional" else body + "\n" + question)
+    assert msg.response_metadata["reply_format"] == mode
+
+
+def test_invalid_native_turn_never_replays_tools(monkeypatch):
+    from langchain.agents import create_agent
+
+    from utils.reply_delivery import structured_reply
+
+    monkeypatch.setenv("AGENT_REPLY_FORMAT", "json_object")
+    gateway = FakeGateway(LLMResponse(text='{"body":"我存好了","success":true}', finish="stop"))
+    graph = create_agent(model=LingquChatModel(gateway=gateway), middleware=[structured_reply])
+    msg = graph.invoke({"messages": [HumanMessage(content="帮我记住")]})["messages"][-1]
+    assert len(gateway.calls) == 1
+    assert msg.response_metadata["reply_format"] == "invalid"
+    assert "存好了" not in msg.content
+
+
+def call_api(prompt, options, context):
+    """Replay synthetic responses through the real LangChain middleware for Promptfoo."""
+    from langchain.agents import create_agent
+
+    from utils.reply_delivery import delivered_text, structured_reply
+
+    gateway = FakeGateway(LLMResponse(text=prompt, finish="stop"))
+    graph = create_agent(model=LingquChatModel(gateway=gateway), middleware=[structured_reply])
+    msg = graph.invoke({"messages": [HumanMessage(content="今天想起她了")]})["messages"][-1]
+    receipt = context["vars"].get("receipt")
+    return {
+        "output": delivered_text(
+            "今天想起她了", msg.content, [receipt] if receipt else [], metadata=msg.response_metadata
+        )
+    }
+
+
+def test_native_tool_call_is_not_replayed(monkeypatch):
+    from unittest.mock import Mock
+
+    from langchain.agents import create_agent
+
+    from utils.reply_delivery import structured_reply
+
+    monkeypatch.setenv("AGENT_REPLY_FORMAT", "json_object")
+    saved = []
+
+    @tool
+    def save_memory(content: str) -> str:
+        """保存记忆。"""
+        saved.append(content)
+        return "saved"
+
+    gw = FakeGateway()
+    gw.complete = Mock(
+        side_effect=[
+            LLMResponse(
+                text="", finish="tool_calls", tool_calls=(ToolCall(name="save_memory", arguments={"content": "信"}),)
+            ),
+            LLMResponse(text='{"body":"这封信很珍贵。","question":null,"purpose":"none"}', finish="stop"),
+        ]
+    )
+    graph = create_agent(model=LingquChatModel(gateway=gw), tools=[save_memory], middleware=[structured_reply])
+    result = graph.invoke({"messages": [HumanMessage(content="帮我保存这封信")]})
+    assert saved == ["信"]
+    assert gw.complete.call_count == 2
+    assert result["messages"][-1].content == "这封信很珍贵。"
+
+
+@pytest.mark.parametrize("raw", ['{"body":"湖边的风很舒服。","question":"还有呢？","purpose":"optional"}', "   "])
+def test_native_stream_never_exposes_provider_json(monkeypatch, raw):
+    from langchain.agents import create_agent
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    from utils.output_validator import stream_agent_with_validation
+    from utils.reply_delivery import structured_reply
+
+    monkeypatch.setenv("AGENT_REPLY_FORMAT", "json_object")
+    gateway = FakeGateway(LLMResponse(text=raw, finish="stop"))
+    graph = create_agent(
+        model=LingquChatModel(gateway=gateway), middleware=[structured_reply], checkpointer=InMemorySaver()
+    )
+    config = {"metadata": {"reply_format": "json_object"}, "configurable": {"thread_id": "stream-test"}}
+    events = list(stream_agent_with_validation(graph, "湖边的风很舒服", config))
+    assert len(gateway.calls) == 1
+    assert all("body" not in str(v) for k, v in events if k in {"delta", "replace"})
+    (final,) = [v for k, v in events if k == "final"]
+    expected = "湖边的风很舒服。" if raw.strip() else "这次回复格式异常，请查看聊天记录。"
+    assert final["messages"][-1].content == expected

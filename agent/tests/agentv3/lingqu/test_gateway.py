@@ -143,9 +143,17 @@ def test_engine_uses_openai_prefix_for_company_gateway(monkeypatch):
     engine = LiteLLMEngine(timeout_s=1)
     engine.complete(
         profile,
-        __import__("adapters.lingqu.contracts", fromlist=["ModelRequest"]).ModelRequest(system="s", user="u"),
+        __import__("adapters.lingqu.contracts", fromlist=["ModelRequest"]).ModelRequest(
+            system="s",
+            user="u",
+            messages=({"role": "user", "content": "u"},),
+            extra_body={"response_format": {"type": "json_object"}},
+        ),
         credential,
     )
+    assert captured["messages"] == [{"role": "system", "content": "s"}, {"role": "user", "content": "u"}]
+    assert captured["num_retries"] == 0
+    assert captured["response_format"] == {"type": "json_object"}
     assert captured["model"] == f"openai/{profile.model}"
     assert captured["api_base"] == "http://127.0.0.1:4000/v1"
 

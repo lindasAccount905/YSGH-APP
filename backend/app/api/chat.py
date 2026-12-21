@@ -63,7 +63,6 @@ from app.core.errors import (
 from app.db.models import ChatMessage, User
 from app.db.session import SessionLocal, get_db
 from app.domain.guard.empathy import check_empathy
-from app.domain.human import build_response_brief
 
 # persona 域名空间的使用已随 `_persona_with_digest` 一起下沉到 chat_helpers
 # （2026-11-29：chat.py 触到 600 行棘轮，两个纯函数搬走）。
@@ -71,6 +70,7 @@ from app.infra.crisis import DbCrisisAdapter, get_crisis_port
 from app.infra.guard import GUARD_PORT
 from app.infra.memory import DbMemoryAdapter, get_memory_port
 from app.infra.persona import DbPersonaAdapter, get_persona_port
+from app.infra.response_brief import chat_response_brief as build_response_brief
 from app.ports.crisis import CrisisPort
 from app.ports.memory import MemoryPort
 from app.ports.persona import PersonaPort

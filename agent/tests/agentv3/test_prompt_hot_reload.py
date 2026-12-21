@@ -85,3 +85,65 @@ def test_agent_cache_is_separated_by_variant(monkeypatch, tmp_path):
     assert b_agent.system_prompt == "B 版新口径"
     assert set(agent_mod._AGENT_CACHE) == {"A", "B"}
     agent_mod._AGENT_CACHE.clear()
+
+
+def test_first_turn_uses_current_user_and_pins_trace(monkeypatch):
+    import chat_service
+    from agents import rollout
+    from yishu.context import new_context, request_context
+
+    first = request_context.set(None)
+    try:
+        ctx = new_context(method="chat")
+        monkeypatch.setattr(rollout, "variant_for", lambda uid: "A" if uid == "user-a" else "B")
+        monkeypatch.setattr(agent_mod, "safe_fingerprints", lambda v: {"sp_fp": v})
+        monkeypatch.setattr(agent_mod, "build_agent", lambda ctx: agent_mod.run_budget.current().variant)
+        monkeypatch.setattr(agent_mod, "heal_dangling_tool_calls", lambda *_: 0)
+        agent, config = agent_mod._prepare_run("user-a", ctx)
+        assert agent == "A"
+        assert config["metadata"]["sp_fp"] == "A"
+        assert chat_service._run_fingerprints(ctx, {})["sp_fp"] == "A"
+    finally:
+        request_context.reset(first)
+
+
+def test_pinned_hub_is_read_only_and_variant_scoped(monkeypatch):
+    from types import SimpleNamespace
+
+    from langsmith import Client
+
+    from agents.sp_loader import hub_prompt
+
+    hub_prompt.cache_clear()
+    monkeypatch.setenv("AGENT_LANGSMITH_PROMPT_B", "team/prompt:abcdef12")
+
+    def pull(self, identifier, *, include_model):
+        assert identifier == "team/prompt:abcdef12" and include_model is False
+        return SimpleNamespace(
+            commit_hash="abcdef1234", manifest={"id": ["PromptTemplate"], "kwargs": {"template": "指定版本"}}
+        )
+
+    monkeypatch.setattr(Client, "pull_prompt_commit", pull)
+    assert agent_mod._prompt_state("A")[0] != "指定版本"
+    assert agent_mod._prompt_state("B")[0] == "指定版本"
+    hub_prompt.cache_clear()
+
+
+def test_langsmith_summary_excludes_conversation_and_user(monkeypatch):
+    from langsmith.run_trees import RunTree
+
+    from agents.prompt_manifest import record_summary
+
+    sent = []
+    monkeypatch.setattr(RunTree, "post", lambda self: sent.append(self))
+    record_summary(
+        "A",
+        {"sp_fp": "aa", "manifest_fp": "bb", "unexpected": "private"},
+        {"latency_ms": 1200, "llm_calls": 2, "usage": {"tokens_in": 50}, "query": "private", "user_id": "private"},
+    )
+    (run,) = sent
+    assert run.inputs == {} and run.tags == ["A"]
+    assert run.outputs["tokens_in"] == 50
+    assert run.extra["metadata"] == {"sp_fp": "aa", "manifest_fp": "bb"}
+    assert 1.19 <= (run.end_time - run.start_time).total_seconds() < 3
+    assert "private" not in str(run.outputs)

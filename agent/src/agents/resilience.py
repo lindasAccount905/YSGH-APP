@@ -20,9 +20,11 @@
 from __future__ import annotations
 
 import logging
-import random
 import re
 import time
+from types import SimpleNamespace
+
+from tenacity import Retrying, retry_if_result, stop_after_attempt, wait_random_exponential
 
 from yishu.observability import log_event
 
@@ -80,8 +82,7 @@ def backoff_delay(attempt: int, retry_after: str = "") -> float:
     hinted = _retry_after_seconds(retry_after)
     if hinted is not None:
         return hinted
-    ceiling = min(MAX_DELAY, BASE_DELAY * (2 ** (attempt - 1)))
-    return random.uniform(0.0, ceiling)  # noqa: S311 - retry jitter, not a security token
+    return wait_random_exponential(multiplier=BASE_DELAY, max=MAX_DELAY)(SimpleNamespace(attempt_number=attempt))
 
 
 def _key(tool: str) -> str:
@@ -160,10 +161,9 @@ def _invoke(handler, request, timeout_s: float | None):
     except concurrent.futures.TimeoutError:
         # 工具多半是 HTTP，client 自己有 timeout；这里只兜"完全没设超时"的工具
         future.cancel()
-        pool.shutdown(wait=False, cancel_futures=True)
         return None, True
     finally:
-        pass
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def call(tool: str, handler, request, *, retryable: bool, timeout_s: float | None = None):
@@ -175,57 +175,61 @@ def call(tool: str, handler, request, *, retryable: bool, timeout_s: float | Non
     if circuit_open(tool):
         raise CircuitOpen(tool)
 
-    attempts = 0
-    last_err = ""
-    while True:
-        attempts += 1
+    from agents.run_budget import FAIL_TRANSIENT, classify_failure
+
+    def invoke_once():
         try:
             result, timed_out = _invoke(handler, request, timeout_s)
-        except Exception as exc:  # noqa: BLE001 —— 与中间件同口径：异常转失败
-            last_err = f"{type(exc).__name__}: {exc}"
-            result = None
-        else:
-            if timed_out:
-                last_err = f"TimeoutError: {tool} exceeded {timeout_s:.1f}s"
-                result = None
-            text = str(getattr(result, "content", result) or "")
-            if "Error invoking tool" not in text and "操作遇到问题" not in text:
-                note_success(tool)
-                return result, attempts, ""
+        except Exception as exc:
+            return None, f"{type(exc).__name__}: {exc}"
+        if timed_out:
+            return None, f"TimeoutError: {tool} exceeded {timeout_s:.1f}s"
+        text = str(getattr(result, "content", result) or "")
+        failed = "Error invoking tool" in text or "操作遇到问题" in text
+        return result, text if failed else ""
 
-        # 到这里的都是失败
-        from agents.run_budget import FAIL_TRANSIENT, classify_failure
+    def transient(outcome):
+        error = outcome[1]
+        return bool(
+            retryable
+            and error
+            and classify_failure(error) == FAIL_TRANSIENT
+            and (_retry_after_seconds(error) or 0) <= MAX_SLEEP
+        )
 
-        kind = classify_failure(last_err or str(getattr(result, "content", "")))
-        delay = backoff_delay(attempts, last_err or str(getattr(result, "content", "")))
-        # 服务端要求等太久（Retry-After 很大）⇒ 不睡、不重试：把"要等多久"交给模型转述，
-        # 睡 30 秒只会让用户在 60 秒预算里等来一个迟到失败。
-        too_long = delay > MAX_SLEEP
-        can_retry = retryable and kind == FAIL_TRANSIENT and attempts <= MAX_RETRY and not too_long
-        if not can_retry:
-            note_failure(tool, kind)
-            log_event(
-                "tool_retry_give_up",
-                level=logging.WARNING,
-                tool=tool,
-                attempts=attempts,
-                kind=kind,
-                retryable=retryable,
-                wait_hint_s=int(delay) if too_long else 0,
-            )
-            if result is None:
-                raise RuntimeError(last_err) from None
-            return result, attempts, last_err
-
-        log_event(
+    policy = Retrying(
+        retry=retry_if_result(transient),
+        stop=stop_after_attempt(1 + MAX_RETRY),
+        wait=lambda state: backoff_delay(state.attempt_number, state.outcome.result()[1]),
+        before_sleep=lambda state: log_event(
             "tool_retry",
             level=logging.INFO,
             tool=tool,
-            attempt=attempts,
-            kind=kind,
-            delay_ms=int(delay * 1000),
-        )
-        time.sleep(delay)
+            attempt=state.attempt_number,
+            kind=FAIL_TRANSIENT,
+            delay_ms=int(state.upcoming_sleep * 1000),
+        ),
+        retry_error_callback=lambda state: state.outcome.result(),
+    )
+    result, error = policy(invoke_once)
+    attempts = policy.statistics["attempt_number"]
+    if not error:
+        note_success(tool)
+        return result, attempts, ""
+    kind = classify_failure(error)
+    note_failure(tool, kind)
+    log_event(
+        "tool_retry_give_up",
+        level=logging.WARNING,
+        tool=tool,
+        attempts=attempts,
+        kind=kind,
+        retryable=retryable,
+        wait_hint_s=int(_retry_after_seconds(error) or 0),
+    )
+    if result is None:
+        raise RuntimeError(error) from None
+    return result, attempts, error
 
 
 class CircuitOpen(RuntimeError):

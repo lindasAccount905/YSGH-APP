@@ -201,7 +201,7 @@ def compute_manifest(variant: str = "B") -> dict:
     """
     # 与运行期同源：`_prompt_state()` 已处理 AGENT_PROMPT_FILE / _B / 回落 config。
     sp_text = ""
-    sp_key: tuple[float, float] = (0.0, 0.0)
+    sp_key: tuple[float, float | str] = (0.0, 0.0)
     try:
         from agents.agent import _prompt_state
 
@@ -262,6 +262,39 @@ def prompt_fingerprints(variant: str = "B") -> dict[str, str]:
         "tools_fp": str(manifest.get("tools_sha1") or "")[:FP_CHARS],
         "manifest_fp": str(manifest.get("manifest_fp") or ""),
     }
+
+
+def record_summary(variant: str, fingerprints: dict, diag: dict) -> None:
+    """One opt-in, content-free LangSmith run. No graph inputs, IDs, messages or tool arguments."""
+    try:
+        from datetime import UTC, datetime, timedelta
+
+        from langsmith.run_trees import RunTree
+
+        usage = diag.get("usage") or {}
+        budget = diag.get("budget") or {}
+        run = RunTree(
+            name="yishu.chat",
+            start_time=datetime.now(UTC) - timedelta(milliseconds=int(diag.get("latency_ms") or 0)),
+            run_type="chain",
+            inputs={},
+            tags=[variant],
+            extra={"metadata": {k: fingerprints[k] for k in ("sp_fp", "manifest_fp")}},
+        )
+        run.end(
+            outputs={
+                "model_calls": int(budget.get("model_calls") or diag.get("llm_calls") or 0),
+                "cost_usd": float(budget.get("cost_usd") or 0) if budget.get("cost_known") else None,
+                "tool_calls": int(diag.get("tool_calls") or 0),
+                "tokens_in": int(usage.get("tokens_in") or 0),
+                "tokens_out": int(usage.get("tokens_out") or 0),
+            }
+        )
+        run.post()
+    except Exception as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("LangSmith summary unavailable: %s", type(exc).__name__)
 
 
 def safe_fingerprints(variant: str = "B") -> dict[str, str]:

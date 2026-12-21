@@ -126,10 +126,8 @@ def test_backend_mirror_model_stays_in_sync():
     """
     from pathlib import Path
 
-    # ⚠️ 路径层级：tests/ → agent/ → 仓库根。曾算成 parents[3] 落到盘根，
-    # 于是本守卫被静默 skip —— **守卫"悄悄不生效"比没有守卫更危险**，
-    # 故"仓库里有 backend/ 却找不到镜像模型"要硬失败，而不是 skip。
-    repo_root = Path(__file__).resolve().parents[2]
+    # tests/chat/ adds a directory level. A wrong root silently skips the mirror check.
+    repo_root = Path(__file__).resolve().parents[3]
     backend_file = repo_root / BACKEND_MODEL_FILE
     if not backend_file.exists():
         if (repo_root / "backend").is_dir():
