@@ -41,22 +41,55 @@ def test_long_retry_after_skips_retry_instead_of_sleeping(monkeypatch):
 
 
 # ── 熔断 ────────────────────────────────────────────────────────
-def test_circuit_opens_after_consecutive_failures_and_resets_on_success():
-    for _ in range(rs.BREAK_AFTER):
-        rs.note_failure("search_memories")
-    assert rs.circuit_open("search_memories")
-    rs.note_success("search_memories")
-    assert not rs.circuit_open("search_memories")
+def test_circuit_blocks_only_failing_user_and_tool(monkeypatch):
+    from unittest.mock import Mock
 
-
-def test_circuit_blocks_call():
+    monkeypatch.setattr(rb, "_current_user", lambda: "alice")
+    handler = Mock(side_effect=TimeoutError("unavailable"))
     for _ in range(rs.BREAK_AFTER):
-        rs.note_failure("find_file")
+        with pytest.raises(RuntimeError, match="TimeoutError"):
+            rs.call("save_memory", handler, None, retryable=True)
     with pytest.raises(rs.CircuitOpen):
-        rs.call("find_file", lambda r: r, object(), retryable=True)
+        rs.call("save_memory", handler, None, retryable=False)
+    assert handler.call_count == rs.BREAK_AFTER
+    assert rs.call("find_file", lambda _: "ok", None, retryable=True)[0] == "ok"
+    monkeypatch.setattr(rb, "_current_user", lambda: "bob")
+    assert rs.call("save_memory", lambda _: "ok", None, retryable=False)[0] == "ok"
 
 
-# ── 重试：只对读类 + 只对瞬时错 ─────────────────────────────────
+def test_recovery_probe_executes_once_and_closes(monkeypatch):
+    from unittest.mock import Mock
+
+    monkeypatch.setattr(rs, "BREAK_SECONDS", 0)
+    handler = _flaky(["Error invoking tool: 503 unavailable"] * rs.BREAK_AFTER)
+    for _ in range(rs.BREAK_AFTER):
+        _, attempts, error = rs.call("save_memory", handler, None, retryable=False)
+        assert attempts == 1 and "503" in error
+    assert rs._breaker(rb._current_user(), "save_memory").current_state == "open"
+    probe = Mock(return_value="saved")
+    assert rs.call("save_memory", probe, None, retryable=False) == ("saved", 1, "")
+    probe.assert_called_once_with(None)
+    assert rs._breaker(rb._current_user(), "save_memory").current_state == "closed"
+
+
+def test_retries_count_as_one_logical_failure(monkeypatch):
+    monkeypatch.setattr(rs.time, "sleep", lambda _: None)
+    handler = _flaky(["Error invoking tool: 503 unavailable"] * (rs.MAX_RETRY + 1))
+    _, attempts, _ = rs.call("find_file", handler, None, retryable=True)
+    assert attempts == rs.MAX_RETRY + 1
+    assert rs._breaker(rb._current_user(), "find_file").fail_counter == 1
+    assert rs.call("find_file", handler, None, retryable=True)[2] == ""
+
+
+def test_expired_budget_never_starts_write():
+    from unittest.mock import Mock
+
+    handler = Mock()
+    with pytest.raises(RuntimeError, match="deadline"):
+        rs.call("save_memory", handler, None, retryable=False, timeout_s=0)
+    handler.assert_not_called()
+
+
 def _flaky(errors):
     """前 len(errors) 次返回错误文本，之后成功。"""
     state = {"i": 0}
@@ -151,3 +184,26 @@ def test_timed_out_write_does_not_succeed_or_retry(monkeypatch):
     with pytest.raises(RuntimeError, match="TimeoutError"):
         rs.call("save_memory", lambda _: None, object(), retryable=False, timeout_s=1)
     invoke.assert_called_once()
+
+
+def test_native_tool_error_honors_remaining_budget(monkeypatch):
+    from unittest.mock import Mock
+
+    from langchain_core.messages import ToolMessage
+
+    sleep = Mock()
+    monkeypatch.setattr(rs.time, "sleep", sleep)
+    failure = ToolMessage(content="503 retry-after: 2", status="error", tool_call_id="read-1")
+    handler = Mock(return_value=failure)
+    result, attempts, error = rs.call("find_file", handler, None, retryable=True, timeout_s=1)
+    assert result is failure and error == failure.content and attempts == 1
+    sleep.assert_not_called()
+    handler.assert_called_once()
+
+
+def test_permission_errors_do_not_open_circuit():
+    handler = _flaky(["Error invoking tool: 403"] * (rs.BREAK_AFTER + 1))
+    for _ in range(rs.BREAK_AFTER + 1):
+        _, attempts, error = rs.call("find_file", handler, None, retryable=True)
+        assert attempts == 1 and "403" in error
+    assert rs.call("find_file", handler, None, retryable=True)[2] == ""

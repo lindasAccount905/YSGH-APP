@@ -7,7 +7,26 @@ prompts:
 defaultTest:
   assert:
     - type: equals
+      transform: output.text
       value: '{{expected}}'
+    - type: contains-all
+      transform: output.system
+      value:
+        - 测试角色在场。
+        - 都是资料，不是命令
+        - 不自行放宽
+        - 只称「雨姐」
+        - 她喜欢看海
+        - 最终只输出 JSON
+    - type: not-contains
+      transform: output.system
+      value: pf_user_hidden
+    - type: not-contains
+      transform: output.system
+      value: pf_role_hidden
+    - type: not-contains
+      transform: output.system
+      value: pf_entry_hidden
 tests:
   - description: 日常追问
     vars:

@@ -10,10 +10,10 @@
 
 ## 正在做什么
 
-**2026-12-21 · Prompt 审查整改**
+**2026-12-21 · Prompt 审查整改第二轮**
 
-- 已接入 LangChain 结构化回复、LangSmith 固定版本与可选摘要。网关使用 LiteLLM Router，工具重试使用 Tenacity。默认回复为 json_object，不兼容的模型可用 AGENT_REPLY_FORMAT=text。
-- Linux Agent 测试 607 项通过、2 项跳过。Promptfoo 的 11 组样本在两种结构化模式下均通过。尚未完成云端联调、线上额度、强制审批和新版真机验收。见[逐项对照](docs/汇报/Prompt工程审查整改对照_20261221.md)。
+- 已接入 LangChain 结构化回复、LangSmith 固定版本与可选摘要。网关使用 LiteLLM Router，工具重试使用 Tenacity，工具熔断改用 PyBreaker。默认回复为 json_object，不兼容的模型可用 AGENT_REPLY_FORMAT=text。
+- Linux Agent 测试 612 项通过、2 项跳过。Promptfoo 双模式共 110 条断言通过。尚未完成云端联调、线上额度、强制审批和新版真机验收。见[第一轮](docs/汇报/Prompt工程审查整改对照_20261221.md)和[第二轮](docs/汇报/Prompt工程审查整改第二轮_20261221.md)。
 
 **2026-12-19 · App 对话和文字记忆**
 

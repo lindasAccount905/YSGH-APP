@@ -153,12 +153,14 @@ jobs:
           PROMPTFOO_DISABLE_TELEMETRY: '1'
           PROMPTFOO_DISABLE_UPDATE: '1'
           LANGSMITH_TRACING: 'false'
-          AGENT_REPLY_FORMAT: json_object
         run: |
           export PATH="$PWD/agent/.venv/bin:$PATH"
           export PYTHONPATH="$PWD/agent/src" PROMPTFOO_PYTHON="$PWD/agent/.venv/bin/python"
           python scripts/prompt_redteam.py --offline
-          npx --yes promptfoo@0.128.0 eval --no-cache --no-write --max-concurrency 1
+          for mode in json_object json_schema; do
+            echo "Checking AGENT_REPLY_FORMAT=$mode"
+            AGENT_REPLY_FORMAT="$mode" npx --yes promptfoo@0.128.0 eval --no-cache --no-write --no-table --max-concurrency 1
+          done
       - name: Scan Git changes for exposed credentials
         uses: gitleaks/gitleaks-action@v2
         env:

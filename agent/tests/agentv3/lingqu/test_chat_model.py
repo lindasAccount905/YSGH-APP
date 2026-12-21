@@ -462,20 +462,35 @@ def test_invalid_native_turn_never_replays_tools(monkeypatch):
 
 
 def call_api(prompt, options, context):
-    """Replay synthetic responses through the real LangChain middleware for Promptfoo."""
+    """Run the checked-in prompt, real context and delivery middleware, with a synthetic model."""
     from langchain.agents import create_agent
 
+    from agents.agent import inject_turn_context
+    from agents.sp_loader import load_sp
     from utils.reply_delivery import delivered_text, structured_reply
+    from yishu.context import new_context, request_context
 
     gateway = FakeGateway(LLMResponse(text=prompt, finish="stop"))
-    graph = create_agent(model=LingquChatModel(gateway=gateway), middleware=[structured_reply])
-    msg = graph.invoke({"messages": [HumanMessage(content="今天想起她了")]})["messages"][-1]
+    graph = create_agent(
+        model=LingquChatModel(gateway=gateway),
+        system_prompt=load_sp(),
+        middleware=[inject_turn_context, structured_reply],
+    )
+    ctx = new_context(
+        user_id="pf_user_hidden",
+        persona={"persona_prompt": "测试角色在场。", "role_id": "pf_role_hidden"},
+        kin_terms=[{"kin_term": "姐姐", "display_name": "林雨", "preferred_address": "雨姐"}],
+        memory_snapshot={"status": "ok", "recent": [{"text": "她喜欢看海", "entry_id": "pf_entry_hidden"}]},
+    )
+    query = "今天想起她了"
+    token = request_context.set(ctx)
+    try:
+        msg = graph.invoke({"messages": [HumanMessage(content=query)]})["messages"][-1]
+    finally:
+        request_context.reset(token)
     receipt = context["vars"].get("receipt")
-    return {
-        "output": delivered_text(
-            "今天想起她了", msg.content, [receipt] if receipt else [], metadata=msg.response_metadata
-        )
-    }
+    text = delivered_text(query, msg.content, [receipt] if receipt else [], metadata=msg.response_metadata)
+    return {"output": {"text": text, "system": gateway.calls[0].system}}
 
 
 def test_native_tool_call_is_not_replayed(monkeypatch):

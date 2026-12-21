@@ -6,7 +6,10 @@
 
 from __future__ import annotations
 
+import json
 import os
+
+import pytest
 
 from agents import agent as agent_mod
 
@@ -107,43 +110,83 @@ def test_first_turn_uses_current_user_and_pins_trace(monkeypatch):
         request_context.reset(first)
 
 
-def test_pinned_hub_is_read_only_and_variant_scoped(monkeypatch):
-    from types import SimpleNamespace
+@pytest.fixture
+def langsmith_http(monkeypatch):
+    """Exercise the real SDK and its serializers, replacing only HTTP transport."""
+    import langsmith
+    from langchain_core.load import dumpd
+    from langchain_core.prompts import PromptTemplate
+    from langsmith import run_trees
+    from requests import Response, Session
 
-    from langsmith import Client
+    requests = []
 
-    from agents.sp_loader import hub_prompt
+    def send(session, request, **kwargs):
+        requests.append(request)
+        data = {}
+        if "/commits/" in request.url:
+            data = {
+                "commit_hash": "abcdef1234",
+                "examples": [],
+                "manifest": dumpd(PromptTemplate.from_template("指定版本")),
+            }
+        response = Response()
+        response.status_code = 200
+        response.request, response.url = request, request.url
+        response._content = json.dumps(data).encode()
+        return response
 
-    hub_prompt.cache_clear()
+    monkeypatch.setattr(Session, "send", send)
+    client = langsmith.Client(api_url="http://127.0.0.1:9999", auto_batch_tracing=False)
+    monkeypatch.setattr(langsmith, "Client", lambda **kwargs: client)
+    monkeypatch.setattr(run_trees, "get_cached_client", lambda: client)
+    agent_mod.hub_prompt.cache_clear()
+    yield requests
+    agent_mod.hub_prompt.cache_clear()
+    client.session.close()
+
+
+def test_pinned_hub_is_read_only_and_variant_scoped(monkeypatch, langsmith_http):
     monkeypatch.setenv("AGENT_LANGSMITH_PROMPT_B", "team/prompt:abcdef12")
-
-    def pull(self, identifier, *, include_model):
-        assert identifier == "team/prompt:abcdef12" and include_model is False
-        return SimpleNamespace(
-            commit_hash="abcdef1234", manifest={"id": ["PromptTemplate"], "kwargs": {"template": "指定版本"}}
-        )
-
-    monkeypatch.setattr(Client, "pull_prompt_commit", pull)
     assert agent_mod._prompt_state("A")[0] != "指定版本"
     assert agent_mod._prompt_state("B")[0] == "指定版本"
-    hub_prompt.cache_clear()
+    assert agent_mod._prompt_state("B")[0] == "指定版本"
+    commits = [r for r in langsmith_http if "/commits/" in r.url]
+    assert len(commits) == 1 and commits[0].method == "GET"
+    assert commits[0].url.endswith("/commits/team/prompt/abcdef12")
+    assert all(r.method == "GET" for r in langsmith_http)
 
 
-def test_langsmith_summary_excludes_conversation_and_user(monkeypatch):
-    from langsmith.run_trees import RunTree
+def test_hub_rejects_mismatched_commit(langsmith_http):
+    with pytest.raises(ValueError, match="verified"):
+        agent_mod.hub_prompt("team/prompt:11111111")
+
+
+def test_langsmith_summary_excludes_conversation_and_user(langsmith_http):
+    from datetime import datetime
 
     from agents.prompt_manifest import record_summary
 
-    sent = []
-    monkeypatch.setattr(RunTree, "post", lambda self: sent.append(self))
     record_summary(
         "A",
-        {"sp_fp": "aa", "manifest_fp": "bb", "unexpected": "private"},
-        {"latency_ms": 1200, "llm_calls": 2, "usage": {"tokens_in": 50}, "query": "private", "user_id": "private"},
+        {"sp_fp": "aa", "manifest_fp": "bb", "unexpected": "private_marker"},
+        {
+            "latency_ms": 1200,
+            "llm_calls": 2,
+            "usage": {"tokens_in": 50},
+            "query": "private_marker",
+            "user_id": "private_marker",
+            "tool_args": ["private_marker"],
+        },
     )
-    (run,) = sent
-    assert run.inputs == {} and run.tags == ["A"]
-    assert run.outputs["tokens_in"] == 50
-    assert run.extra["metadata"] == {"sp_fp": "aa", "manifest_fp": "bb"}
-    assert 1.19 <= (run.end_time - run.start_time).total_seconds() < 3
-    assert "private" not in str(run.outputs)
+    (post,) = [r for r in langsmith_http if r.method == "POST"]
+    assert post.url.endswith("/runs")
+    assert b"private_marker" not in post.body
+    run = json.loads(post.body)
+    assert run["inputs"] == {} and run["tags"] == ["A"]
+    assert run["outputs"]["tokens_in"] == 50
+    assert run["outputs"]["cost_usd"] is None
+    assert run["extra"]["metadata"]["sp_fp"] == "aa"
+    assert run["extra"]["metadata"]["manifest_fp"] == "bb"
+    duration = datetime.fromisoformat(run["end_time"]) - datetime.fromisoformat(run["start_time"])
+    assert 1.19 <= duration.total_seconds() < 3

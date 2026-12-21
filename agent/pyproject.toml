@@ -31,6 +31,7 @@ dependencies = [
     # agents/skills.py 用 yaml.safe_load 解析 SKILL.md frontmatter（多行/引号/冒号）。
     # 此前只是 langchain 的传递依赖，显式声明避免上游调整后运行期 import 失败。
     "pyyaml>=6,<7",
+    "pybreaker==1.4.1",
 ]
 
 # ── 依赖瘦身记录（2026-10-06，删前逐个核实过全仓 0 使用点）──

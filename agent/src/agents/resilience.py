@@ -22,9 +22,11 @@ from __future__ import annotations
 import logging
 import re
 import time
+from functools import lru_cache
 from types import SimpleNamespace
 
-from tenacity import Retrying, retry_if_result, stop_after_attempt, wait_random_exponential
+import pybreaker
+from tenacity import Retrying, retry_if_result, stop_after_attempt, stop_before_delay, wait_random_exponential
 
 from yishu.observability import log_event
 
@@ -61,9 +63,6 @@ MAX_SLEEP = 2.0
 BREAK_AFTER = 3
 BREAK_SECONDS = 60.0
 
-#: 熔断状态：key（用户:工具）→ [open_until, 连续失败数, 是否正在半开探测]
-_OPEN: dict[str, list] = {}
-
 _RETRY_AFTER = re.compile(r"retry[-_ ]after[^0-9]{0,8}(\d{1,3})", re.I)
 
 
@@ -85,62 +84,30 @@ def backoff_delay(attempt: int, retry_after: str = "") -> float:
     return wait_random_exponential(multiplier=BASE_DELAY, max=MAX_DELAY)(SimpleNamespace(attempt_number=attempt))
 
 
-def _key(tool: str) -> str:
-    """熔断键 = 用户 + 工具。
-
-    2026-12-02 修：原来只用工具名做键 ⇒ 一个用户的数据库错误会把**所有用户**
-    的同一个工具一起熔断（多人共用进程）。Keying by user is the minimum.
-    """
-    try:
-        from agents.run_budget import _current_user
-
-        return f"{_current_user()}:{tool}"
-    except Exception:  # noqa: BLE001
-        return tool
+class _TransientFailure(Exception):
+    """Translate a returned tool error into a failure visible to PyBreaker."""
 
 
-def circuit_open(tool: str) -> bool:
-    """是否处于打开态。过了冷却期则放行**一次**探测（half-open）。"""
-    key = _key(tool)
-    item = _OPEN.get(key)
-    if not item:
-        return False
-    open_until, fails, probing = item
-    now = time.monotonic()
-    if now < open_until:
-        return True
-    if probing:
-        # 已经有一个探测在飞：别把整个后端再打一遍
-        return True
-    item[2] = True  # 放行这一次，让调用方去试探
-    log_event("tool_circuit_half_open", level=logging.INFO, tool=tool, fails=fails)
-    return False
+class _CircuitLog(pybreaker.CircuitBreakerListener):
+    def state_change(self, cb, old_state, new_state):
+        log_event("tool_circuit_" + new_state.name.replace("-", "_"), tool=cb.name, fails=cb.fail_counter)
 
 
-def note_failure(tool: str, kind: str = "transient") -> None:
-    """记一次失败。只有**瞬时类**才计入熔断：403/422 重试一万次也没用。"""
-    if kind != "transient":
-        return
-    key = _key(tool)
-    item = _OPEN.get(key)
-    if not item:
-        item = [0.0, 0, False]
-    fails = item[1] + 1
-    if item[2] or fails >= BREAK_AFTER:
-        # 半开探测失败 → 立刻重新打开，冷却时间重新计
-        _OPEN[key] = [time.monotonic() + BREAK_SECONDS, fails, False]
-        log_event("tool_circuit_open", level=logging.WARNING, tool=tool, fails=fails)
-    else:
-        _OPEN[key] = [0.0, fails, False]
-
-
-def note_success(tool: str) -> None:
-    _OPEN.pop(_key(tool), None)
+@lru_cache(maxsize=4096)
+def _breaker(user_id: str, tool: str) -> pybreaker.CircuitBreaker:
+    """One bounded cache entry per user/tool. Never send the user ID to logs."""
+    return pybreaker.CircuitBreaker(
+        name=tool,
+        fail_max=BREAK_AFTER,
+        reset_timeout=BREAK_SECONDS,
+        throw_new_error_on_trip=False,
+        listeners=[_CircuitLog()],
+        exclude=[lambda exc: not isinstance(exc, _TransientFailure)],
+    )
 
 
 def reset() -> None:
-    """测试用。"""
-    _OPEN.clear()
+    _breaker.cache_clear()
 
 
 def _invoke(handler, request, timeout_s: float | None):
@@ -172,19 +139,26 @@ def call(tool: str, handler, request, *, retryable: bool, timeout_s: float | Non
     `retryable` 由调用方按"读写"决定：**写操作一律 False**（副作用不能重放）。
     返回 (result, attempts, last_error_text)。
     """
-    if circuit_open(tool):
-        raise CircuitOpen(tool)
+    from agents.run_budget import FAIL_TRANSIENT, _current_user, classify_failure
 
-    from agents.run_budget import FAIL_TRANSIENT, classify_failure
+    # PyBreaker serializes calls for one user/tool. Include the time spent waiting
+    # for its lock and Tenacity backoff in this tool's total time budget.
+    deadline = time.monotonic() + timeout_s if timeout_s is not None else None
+    retryable = retryable and tool in READ_TOOLS
 
     def invoke_once():
+        remaining = None if deadline is None else deadline - time.monotonic()
+        if remaining is not None and remaining <= 0:
+            return None, f"TimeoutError: {tool} deadline exceeded"
         try:
-            result, timed_out = _invoke(handler, request, timeout_s)
+            result, timed_out = _invoke(handler, request, remaining)
         except Exception as exc:
             return None, f"{type(exc).__name__}: {exc}"
         if timed_out:
             return None, f"TimeoutError: {tool} exceeded {timeout_s:.1f}s"
         text = str(getattr(result, "content", result) or "")
+        if getattr(result, "status", None) == "error":
+            return result, text or "ToolMessage error"
         failed = "Error invoking tool" in text or "操作遇到问题" in text
         return result, text if failed else ""
 
@@ -193,6 +167,7 @@ def call(tool: str, handler, request, *, retryable: bool, timeout_s: float | Non
         return bool(
             retryable
             and error
+            and (deadline is None or time.monotonic() < deadline)
             and classify_failure(error) == FAIL_TRANSIENT
             and (_retry_after_seconds(error) or 0) <= MAX_SLEEP
         )
@@ -211,13 +186,26 @@ def call(tool: str, handler, request, *, retryable: bool, timeout_s: float | Non
         ),
         retry_error_callback=lambda state: state.outcome.result(),
     )
-    result, error = policy(invoke_once)
+
+    def run_with_retries():
+        if deadline is not None:
+            policy.stop |= stop_before_delay(max(0, deadline - time.monotonic()))
+        result, error = policy(invoke_once)
+        if error and classify_failure(error) == FAIL_TRANSIENT:
+            raise _TransientFailure(result, error)
+        return result, error
+
+    # Count one logical operation, even if Tenacity made multiple attempts.
+    try:
+        result, error = _breaker(_current_user(), tool).call(run_with_retries)
+    except pybreaker.CircuitBreakerError as exc:
+        raise CircuitOpen(tool) from exc
+    except _TransientFailure as exc:
+        result, error = exc.args
     attempts = policy.statistics["attempt_number"]
     if not error:
-        note_success(tool)
         return result, attempts, ""
     kind = classify_failure(error)
-    note_failure(tool, kind)
     log_event(
         "tool_retry_give_up",
         level=logging.WARNING,
