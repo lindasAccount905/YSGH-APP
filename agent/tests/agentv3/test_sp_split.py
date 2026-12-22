@@ -14,10 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_拼装结果与_json_sp_逐字一致():
     sp = json.loads((ROOT / "agent" / "config" / "agent_llm_config.json").read_text(encoding="utf-8"))["sp"]
     assert load_sp() == sp
-    assert (
-        hashlib.sha1(load_sp().encode(), usedforsecurity=False).hexdigest()
-        == hashlib.sha1(sp.encode(), usedforsecurity=False).hexdigest()
-    )
+    assert hashlib.sha256(load_sp().encode()).hexdigest() == hashlib.sha256(sp.encode()).hexdigest()
 
 
 def test_八个块且顺序固定():

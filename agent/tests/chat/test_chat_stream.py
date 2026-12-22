@@ -216,8 +216,9 @@ def test_meta_cards_from_tool_result():
     )
     msgs = [HumanMessage(content="记一下")]
     msgs += _save_pair("c1", "今天在湖边散步很开心", result_json)
-    msgs.append(AIMessage(content="在湖边散步，今天很开心呢。"))
-    agent = _FakeAgent(deltas=["在湖边散步，今天很开心呢。"], messages=msgs)
+    # 正文需过第 7 项（禁报存/记完成态）；卡片内容取自工具回执，与这句措辞无关。
+    msgs.append(AIMessage(content="湖边散步听着真舒服。"))
+    agent = _FakeAgent(deltas=["湖边散步听着真舒服。"], messages=msgs)
 
     meta = _events(agent)[-1][1]["_meta"]
     assert len(meta["cards"]) == 1
@@ -236,7 +237,7 @@ def test_meta_title_truncated_for_long_content():
     result_json = '{"success": true, "memory_id": "m-2", "category": "事件", "mood": "平静", "topics": []}'
     msgs = [HumanMessage(content="记一下")]
     msgs += _save_pair("c1", long_text, result_json)
-    msgs.append(AIMessage(content="听起来今天真的很开心。"))
+    msgs.append(AIMessage(content="今天心情不错。"))
     meta = _events(_FakeAgent(messages=msgs))[-1][1]["_meta"]
 
     title = meta["cards"][0]["title"]

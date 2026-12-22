@@ -18,9 +18,14 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Person as PersonRow
 from app.db.session import get_db
-from app.domain.person import create_person, list_persons, soft_delete_person, update_person
+from app.domain.person import (
+    create_person,
+    list_kin_persons,
+    list_persons,
+    soft_delete_person,
+    update_person,
+)
 from app.domain.person.relations_model import derive_effective_state
-from app.domain.person.service import list_kin_persons
 from app.infra.query_helpers import alive_clause  # 结构棘轮：软删过滤走公共 helper
 from app.ports.person import Person, PersonPort
 from app.ports.person_relations import ORIGIN_DEFAULT, SIDE_DEFAULT

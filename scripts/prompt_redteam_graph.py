@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 
 from agents.agent import build_agent
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -81,4 +80,5 @@ def main(path: str) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).with_name("cases.jsonl"))))
+    default_cases = "/tmp/cases.jsonl"  # noqa: S108 —— 容器内约定路径（见 docstring）
+    raise SystemExit(main(sys.argv[1] if len(sys.argv) > 1 else default_cases))

@@ -4,8 +4,9 @@
 *.py text eol=lf
 *.uvue text
 *.uts text
-# Prompt gate hashes raw bytes. Keep Windows checkouts identical to the committed baseline.
+
+# prompt 门禁按字节 sha256 比对：这些文件必须 LF 检出
+# （Windows core.autocrlf=true 会把 md/json 转 CRLF，导致本地 prompt_gate 假红）
 agent/config/agent_llm_config.json text eol=lf
-agent/config/prompts/**/*.md text eol=lf
-agent/config/prompts/sp/manifest.json text eol=lf
-agent/src/skills/**/*.md text eol=lf
+agent/config/prompts/** text eol=lf
+agent/src/skills/** text eol=lf

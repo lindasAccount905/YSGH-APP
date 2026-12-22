@@ -47,6 +47,8 @@ class PersonPort(Protocol):
     # §3.2 的 cursor 分页在真实查询里不存在（只有 limit）——删掉而非伪造。
     def list(self, user_id: str, *, limit: int = 50) -> list[Person]: ...
 
+    # P-10：称谓表专用排序（closeness 近的在前，同档最近更新在前），
+    # 与通用 list 的创建时间倒序分开，避免改坏人物列表的既有顺序。
     def list_kin(self, user_id: str, *, limit: int = 50) -> list[Person]: ...
 
     # 参数与 L1 create_person / L0 adapter 三处对齐：user_id 单独传，不把整个 DTO 塞进来

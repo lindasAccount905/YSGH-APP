@@ -211,6 +211,7 @@ def _stream_chat(base_url: str, token: str, user: str, message: str, retries: in
     )
     last_exc: Exception | None = None
     for attempt in range(retries):
+
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:  # noqa: S310
                 return _parse_stream(resp)
